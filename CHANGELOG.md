@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Fix: the embeddings test counts only its own schema's HNSW index.** It counted `embedding_hnsw_*` indexes in every
+  schema of the shared database, so a development database with its own index failed it. Test:
+  `src/embeddings/embeddings.test.ts` ("should compare only vectors of the search's model…").
 - **An owner's test run is removed with its app and never embedded** (docs/design/stateui-test-runs.md). `removeApp`
   removes `<owner>/apps/<appId>.test` beside every person's instance; a save of a test run's state queues no
   embedding, and neither does a model change or `queueAllRecords`, so its copies of datasets cost nothing. Tests:

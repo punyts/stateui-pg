@@ -109,7 +109,7 @@ describe('EmbeddingIndex', () => {
         );
         await index.drain();
         const after = await stamp();
-        const pgIndex = (await test.db.query<{ n: number }>("SELECT count(*)::int AS n FROM pg_indexes WHERE indexname LIKE 'embedding_hnsw_%'")).rows[0]?.n;
+        const pgIndex = (await test.db.query<{ n: number }>("SELECT count(*)::int AS n FROM pg_indexes WHERE schemaname = current_schema() AND indexname LIKE 'embedding_hnsw_%'")).rows[0]?.n;
 
         // Assert
         expect(hits.map((hit) => hit.sourceId)).not.toContain('apps/other-model');
