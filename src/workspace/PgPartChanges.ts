@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { isReported, report } from '@punyts/core';
 import type { PartKind } from '@punyts/stateui-mcp';
-import type { Database } from '../db/Database.js';
+import type { Database } from '@punyts/statenet-pg';
 
 /** The channel parts' changes are announced on (`pg_notify`), to every server on the database */
 export const PART_CHANNEL = 'stateui_part';

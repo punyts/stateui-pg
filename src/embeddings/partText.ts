@@ -1,4 +1,4 @@
-import type { Queryable } from '../db/Database.js';
+import type { Queryable } from '@punyts/statenet-pg';
 import type { EmbeddingSource } from './EmbeddingIndex.js';
 
 /** The source kind of parts in the embedding index; a part's source id is `<kind>/<id>` */

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
-import { createTestDatabase } from '../testing/testDatabase.js';
-import type { TestDatabase } from '../testing/testDatabase.js';
+import { createTestDatabase } from '@punyts/statenet-pg/testing';
+import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { CatalogEmbeddings } from './CatalogEmbeddings.js';
 import { hashEmbedder } from './Embedder.js';
 import type { Embedder } from './Embedder.js';
@@ -15,7 +16,7 @@ const ENTRIES = [
 let test: TestDatabase;
 
 beforeAll(async () => {
-    test = await createTestDatabase([STATEUI_PG_MIGRATIONS]);
+    test = await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
 });
 
 afterAll(async () => {

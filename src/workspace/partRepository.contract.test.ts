@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { PART_ID_PROBLEM, PART_ID_TAKEN } from '@punyts/stateui-mcp';
 import type { UiPartBodies, UiPartRepository } from '@punyts/stateui-mcp';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
-import { createTestDatabase } from '../testing/testDatabase.js';
-import type { TestDatabase } from '../testing/testDatabase.js';
+import { createTestDatabase } from '@punyts/statenet-pg/testing';
+import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { PgPartRepository } from './PgPartRepository.js';
 import { workspaceDb } from './WorkspaceDb.js';
 
@@ -35,7 +36,7 @@ const ADAPTERS: ReadonlyArray<readonly [string, () => Promise<UiPartRepository>]
     [
         'PgPartRepository',
         async () => {
-            test ??= await createTestDatabase([STATEUI_PG_MIGRATIONS]);
+            test ??= await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
             // A workspace of its own for each test
             const workspace = `10000000-0000-4000-8000-${String(++workspaces).padStart(12, '0')}`;
             return new PgPartRepository(workspaceDb(test.db, workspace), { newId: sequence(), now: () => NOW });

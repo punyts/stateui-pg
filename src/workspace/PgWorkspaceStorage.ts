@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { datasetStateAddress, isAppId, NamespaceUiInstanceRepository, seededDataset, userStateAddress } from '@punyts/stateui-mcp';
 import type { AppFolderStore, InstanceNamespaceStore, OwnerNames, ServicesStorage, UiInstanceRepository } from '@punyts/stateui-mcp';
-import type { Database, Queryable } from '../db/Database.js';
+import type { Database, Queryable } from '@punyts/statenet-pg';
 import { enqueueEmbedding } from '../embeddings/EmbeddingIndex.js';
 import { PART_SOURCE } from '../embeddings/partText.js';
 import { queueNamespaceRecordChanges, queueRecordChanges } from '../embeddings/records.js';
-import { PgEpochStorage } from '../state/PgDirectory.js';
+import { PgEpochStorage } from '@punyts/statenet-pg';
 import { PgPartRepository } from './PgPartRepository.js';
 import { PgUiErrorLog } from './PgUiErrorLog.js';
 import { PgUiFileRepository } from './PgUiFileRepository.js';

@@ -1,4 +1,4 @@
-import type { Queryable } from '../db/Database.js';
+import type { Queryable } from '@punyts/statenet-pg';
 import { enqueueEmbedding } from './EmbeddingIndex.js';
 import type { EmbeddingSource } from './EmbeddingIndex.js';
 

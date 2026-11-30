@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { datasetStateAddress, installShowcaseInto, MAX_FILES_PER_APP, testPersonOf } from '@punyts/stateui-mcp';
 import type { ServicesStorage } from '@punyts/stateui-mcp';
-import { createDatabase } from '../db/Database.js';
-import type { Database } from '../db/Database.js';
+import { createDatabase } from '@punyts/statenet-pg';
+import type { Database } from '@punyts/statenet-pg';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
-import { createTestDatabase } from '../testing/testDatabase.js';
-import type { TestDatabase } from '../testing/testDatabase.js';
+import { createTestDatabase } from '@punyts/statenet-pg/testing';
+import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { pgWorkspaceStorage } from './PgWorkspaceStorage.js';
 
 const ALICE = 'a0000000-0000-4000-8000-000000000001';
@@ -17,7 +18,7 @@ let alice: ServicesStorage;
 let bob: ServicesStorage;
 
 beforeAll(async () => {
-    test = await createTestDatabase([STATEUI_PG_MIGRATIONS]);
+    test = await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
     alice = pgWorkspaceStorage(test.db, ALICE);
     bob = pgWorkspaceStorage(test.db, BOB);
 });

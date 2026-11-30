@@ -1,6 +1,6 @@
 import { isReported, report } from '@punyts/core';
-import type { Database, Queryable } from '../db/Database.js';
-import { msSince } from '../db/Database.js';
+import type { Database, Queryable } from '@punyts/statenet-pg';
+import { msSince } from '@punyts/statenet-pg';
 
 /** The database as one workspace sees it: every transaction is set to that workspace for row-level security */
 export interface WorkspaceDb {

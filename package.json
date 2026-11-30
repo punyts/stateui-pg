@@ -1,13 +1,12 @@
 {
     "name": "@punyts/stateui-pg",
     "version": "0.1.0",
-    "description": "Postgres storage for StateUI servers: the database, the migrator and Postgres adapters for the stateui-mcp storage ports",
+    "description": "Postgres storage for StateUI servers: the part catalog, the workspace adapters for the stateui-mcp storage ports, and embeddings",
     "type": "module",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "exports": {
-        ".": "./dist/index.js",
-        "./testing": "./dist/testing/index.js"
+        ".": "./dist/index.js"
     },
     "files": [
         "dist",
@@ -33,6 +32,7 @@
     "dependencies": {
         "@punyts/core": "^1.0.0",
         "@punyts/state-sync": "^0.8.0",
+        "@punyts/statenet-pg": "^0.1.0",
         "@punyts/stateui-mcp": "^0.1.0",
         "pg": "^8.16.3"
     },

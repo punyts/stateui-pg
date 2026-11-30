@@ -15,8 +15,8 @@ import type {
     UiPartSummary,
     UiPartWriteResult
 } from '@punyts/stateui-mcp';
-import { isUniqueViolation } from '../db/Database.js';
-import type { Queryable } from '../db/Database.js';
+import { isUniqueViolation } from '@punyts/statenet-pg';
+import type { Queryable } from '@punyts/statenet-pg';
 import type { WorkspaceDb } from './WorkspaceDb.js';
 
 interface PartRow {

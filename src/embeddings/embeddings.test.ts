@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
-import { createTestDatabase } from '../testing/testDatabase.js';
-import type { TestDatabase } from '../testing/testDatabase.js';
+import { createTestDatabase } from '@punyts/statenet-pg/testing';
+import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { pgWorkspaceStorage } from '../workspace/PgWorkspaceStorage.js';
 import { hashEmbedder } from './Embedder.js';
 import { EmbeddingIndex } from './EmbeddingIndex.js';
@@ -14,7 +15,7 @@ let test: TestDatabase;
 let index: EmbeddingIndex;
 
 beforeAll(async () => {
-    test = await createTestDatabase([STATEUI_PG_MIGRATIONS]);
+    test = await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
     index = new EmbeddingIndex(test.db, hashEmbedder(256), { [PART_SOURCE]: partSource });
 });
 

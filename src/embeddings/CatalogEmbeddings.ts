@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Database } from '../db/Database.js';
+import type { Database } from '@punyts/statenet-pg';
 import { LOCAL_MODEL } from './Embedder.js';
 import type { Embedder } from './Embedder.js';
 

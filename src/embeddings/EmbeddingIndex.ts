@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Database, Queryable } from '../db/Database.js';
+import type { Database, Queryable } from '@punyts/statenet-pg';
 import type { Embedder } from './Embedder.js';
 
 /** One thing to embed: a source of a kind in a workspace, and a field of it when a source has several */

@@ -1,6 +1,6 @@
 import { isAppId, MAX_PREVIEW_ERRORS } from '@punyts/stateui-mcp';
 import type { UiBuildError, UiErrorLog, UiViewLoad } from '@punyts/stateui-mcp';
-import type { Queryable } from '../db/Database.js';
+import type { Queryable } from '@punyts/statenet-pg';
 import { appExists, lockKey } from './WorkspaceDb.js';
 import type { WorkspaceDb } from './WorkspaceDb.js';
 

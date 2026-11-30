@@ -1,8 +1,5 @@
-export { createDatabase, isUniqueViolation } from './db/Database.js';
-export type { Database, DatabaseOptions, Queryable, TransactionOptions } from './db/Database.js';
-export { assertMigrated, grantAggregateRole, grantAppRole, migrate, pendingMigrations, readMigrations, STATE_TABLES } from './db/migrate.js';
-export type { Migration, MigrationSet } from './db/migrate.js';
 export { STATEUI_PG_MIGRATIONS } from './migrations.js';
+export { grantAggregateEmbeddings } from './roles.js';
 export { pgInstanceNamespaces, pgWorkspaceStorage, txInstances, txSeedDataset } from './workspace/PgWorkspaceStorage.js';
 export type { PgWorkspaceStorageOptions } from './workspace/PgWorkspaceStorage.js';
 export { PgPartRepository } from './workspace/PgPartRepository.js';
@@ -24,7 +21,3 @@ export { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, personRecord
 export { RecordSimilarity } from './embeddings/RecordSimilarity.js';
 export type { SimilarAnswer, SimilarPlace, SimilarRecord, SimilarRequest } from './embeddings/RecordSimilarity.js';
 export type { PartChange } from './workspace/PgPartRepository.js';
-export { PgStateStore, splitUserState } from './state/PgStateStore.js';
-export type { StatePlace, StateRead, StateWriteOptions } from './state/PgStateStore.js';
-export { PgDirectory, PgEpochStorage, PgOwnershipStore } from './state/PgDirectory.js';
-export type { DirectoryNode } from './state/PgDirectory.js';

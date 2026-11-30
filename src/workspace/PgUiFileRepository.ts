@@ -1,6 +1,6 @@
 import { isAppId, MAX_BYTES_PER_APP, MAX_FILES_PER_APP } from '@punyts/stateui-mcp';
 import type { AddUiFileInput, AddUiFileResult, ReleaseUiFileOutcome, UiFile, UiFileRepository, UiFileUsage } from '@punyts/stateui-mcp';
-import type { Queryable } from '../db/Database.js';
+import type { Queryable } from '@punyts/statenet-pg';
 import { appExists, lockKey } from './WorkspaceDb.js';
 import type { WorkspaceDb } from './WorkspaceDb.js';
 
