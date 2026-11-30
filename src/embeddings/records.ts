@@ -26,10 +26,12 @@ const recordsIn = (state: Readonly<Record<string, unknown>>): Records => (isObje
 /** The address of a dataset's namespace: `<owner>/data/<dataset>` */
 const DATASET_ADDRESS = /^[^/]+\/data\/([^/]+)$/;
 /**
- * The state of an owner's test run, `<owner>/apps/<appId>.test` (docs/design/stateui-test-runs.md): its copies of
+ * The state of an owner's test run, `<owner>/instance/<appId>.test` (docs/design/stateui-test-runs.md): its copies of
  * datasets are thrown away by a reset and never embedded
  */
-const TEST_RUN_ADDRESS = /^[^/]+\/apps\/[^/]+\.test$/;
+const TEST_RUN_ADDRESS = /^[^/]+\/instance\/[^/]+\.test$/;
+/** The address of a person's state of an app: `<person>/instance/<appId>` */
+const INSTANCE_ADDRESS = /^[^/]+\/instance\/[^/]+$/;
 /** Where a dataset's records are in its namespace (rows `data.records.<key>`), and where the key starts in a row's path */
 const RECORD_PARENT = 'data.records';
 const RECORD_KEY_AT = RECORD_PARENT.length + 2;
@@ -130,7 +132,7 @@ export const queueNamespaceRecordChanges = {
             }
             return;
         }
-        if (TEST_RUN_ADDRESS.test(save.address)) return;
+        if (TEST_RUN_ADDRESS.test(save.address) || !INSTANCE_ADDRESS.test(save.address)) return;
         const was = { data: isObject(save.before['data']) ? save.before['data'] : {}, models: isObject(save.before['models']) ? save.before['models'] : {} };
         const now = { data: isObject(save.after['data']) ? save.after['data'] : {}, models: isObject(save.after['models']) ? save.after['models'] : {} };
         for (const binding of new Set([...Object.keys(was.data), ...Object.keys(now.data)])) {
@@ -166,9 +168,9 @@ export const recordSource: EmbeddingSource = async (tx, job) => {
 
 /** The text of a person record's field while its model still embeds the field, as the person's own */
 export const personRecordSource: EmbeddingSource = async (tx, job) => {
-    // `<owner>/apps/<appId>`, the person's state of the app, then the binding and the record's key
+    // `<person>/instance/<appId>`, the person's state of the app, then the binding and the record's key
     const [owner, branch, appId, binding, key] = segments(job.sourceId, 5) ?? [];
-    if (owner === undefined || appId === undefined || branch !== 'apps' || binding === undefined || key === undefined) return undefined;
+    if (owner === undefined || appId === undefined || branch !== 'instance' || binding === undefined || key === undefined) return undefined;
     const address = `${owner}/${branch}/${appId}`;
     const model = (await tx.query<{ value: Record<string, unknown> | null }>("SELECT value FROM state_node WHERE address = $1 AND path = 'models' AND kind = 'value'", [address])).rows[0]?.value?.[binding];
     if (typeof model !== 'string' || !embeddedFields(await modelBody(tx, job.workspaceId, model)).includes(job.field)) return undefined;

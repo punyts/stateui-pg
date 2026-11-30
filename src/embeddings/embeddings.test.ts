@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { createStatenetParts } from '@punyts/stateui-mcp';
+import type { StatenetParts } from '@punyts/stateui-mcp';
+import { PgEpochStorage, STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
 import { createTestDatabase } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
-import { pgWorkspaceStorage } from '../workspace/PgWorkspaceStorage.js';
+import { workspaceSaves } from '../parts/partReadModel.js';
 import { hashEmbedder } from './Embedder.js';
 import { EmbeddingIndex } from './EmbeddingIndex.js';
 import { PART_SOURCE, partSearchText, partSource } from './partText.js';
@@ -13,6 +15,14 @@ const BOB = 'b0000000-0000-4000-8000-000000000002';
 
 let test: TestDatabase;
 let index: EmbeddingIndex;
+const opened: StatenetParts[] = [];
+
+/** A workspace's parts, their rows and embeddings queued with each save */
+const workspace = (id: string): StatenetParts['parts'] => {
+    const made = createStatenetParts({ ownerId: id, storage: new PgEpochStorage(test.db, () => id, 1000, workspaceSaves({ embedParts: true })) });
+    opened.push(made);
+    return made.parts;
+};
 
 beforeAll(async () => {
     test = await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
@@ -20,6 +30,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+    for (const parts of opened) await parts.close();
     await index.stop();
     await test.drop();
 });
@@ -56,21 +67,21 @@ describe('partSearchText', () => {
 describe('EmbeddingIndex', () => {
     it('should queue a part on write, find it by meaning in its own workspace, and follow its changes', async () => {
         // Arrange
-        const alice = pgWorkspaceStorage(test.db, ALICE, { embedParts: true });
-        const bob = pgWorkspaceStorage(test.db, BOB, { embedParts: true });
-        const orders = await alice.parts.create({ kind: 'apps', name: 'customer-orders', body: appBody('Customer orders', ['customer', 'order total', 'shipping address']) });
-        await alice.parts.create({ kind: 'apps', name: 'weather', body: appBody('Weather today', ['temperature', 'wind', 'rain']) });
-        await bob.parts.create({ kind: 'apps', name: 'orders-too', body: appBody('Customer orders', ['customer', 'order total']) });
+        const alice = workspace(ALICE);
+        const bob = workspace(BOB);
+        const orders = await alice.create({ kind: 'apps', name: 'customer-orders', body: appBody('Customer orders', ['customer', 'order total', 'shipping address']) });
+        await alice.create({ kind: 'apps', name: 'weather', body: appBody('Weather today', ['temperature', 'wind', 'rain']) });
+        await bob.create({ kind: 'apps', name: 'orders-too', body: appBody('Customer orders', ['customer', 'order total']) });
 
         // Act
         const queued = Number((await test.db.query<{ n: number }>('SELECT count(*)::int AS n FROM embedding_job')).rows[0]?.n);
         await index.drain();
         const hits = await index.search({ workspaceIds: [ALICE], sourceKind: PART_SOURCE, query: 'orders of customers' });
         const id = orders.kind === 'created' ? orders.part.id : '';
-        await alice.parts.write('apps', 'customer-orders', appBody('Rain gauge', ['rain', 'wind']), 1);
+        await alice.write('apps', 'customer-orders', appBody('Rain gauge', ['rain', 'wind']), 1);
         await index.drain();
         const afterWrite = await index.search({ workspaceIds: [ALICE], sourceKind: PART_SOURCE, query: 'rain wind', limit: 1 });
-        await alice.parts.delete('apps', 'weather', 1);
+        await alice.delete('apps', 'weather', 1);
         await index.drain();
         const afterDelete = await index.search({ workspaceIds: [ALICE], sourceKind: PART_SOURCE, query: 'weather temperature' });
 

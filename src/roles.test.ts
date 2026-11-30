@@ -33,20 +33,20 @@ const as = (sql: string): Promise<string> =>
         .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
 
 describe('the aggregate role', () => {
-    it('should let the aggregate queue embeddings and read the parts beside its state grants, and change nothing else', async () => {
+    it('should let the aggregate queue embeddings and keep the part rows beside its state grants, and change nothing else', async () => {
         // Arrange
         await grantAggregateRole(test.db, ROLE);
         await grantAggregateEmbeddings(test.db, ROLE);
 
         // Act
         const outcomes = [
-            await as(`INSERT INTO embedding_job (workspace_id, source_kind, source_id) VALUES ('${WORKSPACE}', 'person-record', '1/apps/x/b/k')`),
+            await as(`INSERT INTO embedding_job (workspace_id, source_kind, source_id) VALUES ('${WORKSPACE}', 'person-record', '1/instance/x/b/k')`),
             await as('SELECT * FROM part'),
             await as(`INSERT INTO part (workspace_id, kind, id, name, revision, body, created_at, updated_at) VALUES ('${WORKSPACE}', 'apps', 'b0000000-0000-4000-8000-000000000002', 'a2', 1, '{}', now(), now())`),
             await as('DELETE FROM embedding')
         ];
 
         // Assert
-        expect(outcomes.map((outcome) => (outcome === 'ok' ? 'ok' : /permission denied/.test(outcome) ? 'denied' : outcome))).toEqual(['ok', 'ok', 'denied', 'denied']);
+        expect(outcomes.map((outcome) => (outcome === 'ok' ? 'ok' : /permission denied/.test(outcome) ? 'denied' : outcome))).toEqual(['ok', 'ok', 'ok', 'denied']);
     });
 });

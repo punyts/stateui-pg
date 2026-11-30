@@ -1,4 +1,4 @@
--- A workspace's StateUI storage: its parts, uploaded files and their bytes, and each app's preview errors. Every
+-- A workspace's StateUI storage: the read model of its parts. Every
 -- table carries the workspace id, and row-level security shows a transaction only the rows of the workspaces it set in
 -- app.workspace_ids (Database.transaction({ workspaceIds })), through app_workspace_ids(), which @punyts/statenet-pg's
 -- migrations make before these run.
@@ -6,7 +6,8 @@
 -- StateUI's JSON is stored as json, never jsonb: key order is part of a StateUI value (it orders children, options and
 -- the other keyed maps), and jsonb would sort the keys.
 
--- One part: a kind, a name unique within the kind, and its body. The id never changes, so a rename keeps it
+-- One part: a kind, a name unique within the kind, and its body. The id never changes, so a rename keeps it: its batch
+-- saves the new name first, which moves the row of that id to it, and the emptied old name then finds no row of its own
 CREATE TABLE part (
     workspace_id uuid NOT NULL,
     kind text NOT NULL CHECK (kind IN ('apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns')),
@@ -20,42 +21,11 @@ CREATE TABLE part (
     CONSTRAINT part_name UNIQUE (workspace_id, kind, name)
 );
 
--- The metadata of a file uploaded to an app
-CREATE TABLE app_file (
-    workspace_id uuid NOT NULL,
-    app_id uuid NOT NULL,
-    id uuid NOT NULL,
-    name text NOT NULL,
-    size bigint NOT NULL CHECK (size >= 0),
-    type text NOT NULL,
-    sha256 text NOT NULL,
-    created_at timestamptz NOT NULL,
-    PRIMARY KEY (workspace_id, app_id, id)
-);
-CREATE INDEX app_file_created ON app_file (workspace_id, app_id, created_at);
-
--- The bytes of an uploaded file, apart from its metadata so a list never reads them
-CREATE TABLE app_file_content (
-    workspace_id uuid NOT NULL,
-    app_id uuid NOT NULL,
-    file_id uuid NOT NULL,
-    bytes bytea NOT NULL,
-    PRIMARY KEY (workspace_id, app_id, file_id)
-);
-
--- The bounded runtime error log of an app, oldest first, each error with the view load it came from
-CREATE TABLE preview_error (
-    workspace_id uuid NOT NULL,
-    app_id uuid NOT NULL,
-    entries json NOT NULL,
-    PRIMARY KEY (workspace_id, app_id)
-);
-
 DO $$
 DECLARE
     table_name text;
 BEGIN
-    FOREACH table_name IN ARRAY ARRAY['part', 'app_file', 'app_file_content', 'preview_error'] LOOP
+    FOREACH table_name IN ARRAY ARRAY['part'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
         EXECUTE format('CREATE POLICY workspace_rows ON %I USING (workspace_id = ANY (app_workspace_ids())) WITH CHECK (workspace_id = ANY (app_workspace_ids()))', table_name);

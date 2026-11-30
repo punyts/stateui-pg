@@ -1,7 +1,7 @@
 {
     "name": "@punyts/stateui-pg",
     "version": "0.1.0",
-    "description": "Postgres storage for StateUI servers: the part catalog, the workspace adapters for the stateui-mcp storage ports, and embeddings",
+    "description": "Postgres for StateUI servers: the part read model and its change notices, the workspace tables, and embeddings",
     "type": "module",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",

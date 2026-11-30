@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **The part workspace keeps only parts** (docs/design/statenet-seed.md, stage 1). Breaking: the file tables
+  (`app_file`, `app_file_content`, `preview_error`) moved to Magnetic's baseline; row-level security covers
+  `part` alone. The part read model keeps a part's state without `@part`, and a dataset's
+  without its records (`partReadModel`). Tests:
+  `src/roles.test.ts`, `src/embeddings/records.test.ts`, `src/parts/partChanges.test.ts`.
 - **Fix: the embeddings test counts only its own schema's HNSW index.** It counted `embedding_hnsw_*` indexes in every
   schema of the shared database, so a development database with its own index failed it. Test:
   `src/embeddings/embeddings.test.ts` ("should compare only vectors of the search's model…").

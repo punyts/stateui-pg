@@ -1,7 +1,6 @@
 import pg from 'pg';
 import { isReported, report } from '@punyts/core';
-import type { PartKind } from '@punyts/stateui-mcp';
-import type { Database } from '@punyts/statenet-pg';
+import type { Database, Queryable } from '@punyts/statenet-pg';
 
 /** The channel parts' changes are announced on (`pg_notify`), to every server on the database */
 export const PART_CHANNEL = 'stateui_part';
@@ -12,12 +11,18 @@ const CHANGES_CATEGORY = 'stateui-pg.changes';
 /** A change of a part another server made: which workspace, which part (by kind and name, the old name of a rename too) */
 export interface PartNotice {
     readonly workspaceId: string;
-    readonly kind: PartKind;
+    /** The part kind (`models`, `apps`, …) */
+    readonly kind: string;
     readonly name: string;
 }
 
 /** The payload of a notice: short keys, well under the 8000 bytes a notification may carry */
-export const partNotice = (source: string, workspaceId: string, kind: PartKind, name: string): string => JSON.stringify({ s: source, w: workspaceId, k: kind, n: name });
+export const partNotice = (source: string, workspaceId: string, kind: string, name: string): string => JSON.stringify({ s: source, w: workspaceId, k: kind, n: name });
+
+/** Announces a change of a part to the other servers on the database, in the transaction that made it, as `source` */
+export async function announcePart(tx: Queryable, source: string, workspaceId: string, kind: string, name: string): Promise<void> {
+    await tx.query('SELECT pg_notify($1, $2)', [PART_CHANNEL, partNotice(source, workspaceId, kind, name)]);
+}
 
 export interface PartChangesOptions {
     /** The wait before listening again after the connection dropped; 1 second by default */
@@ -32,7 +37,7 @@ export interface PartChanges {
 }
 
 /**
- * Listens for the changes of parts other servers announce (`PgPartRepositoryOptions.announceAs`), skipping this
+ * Listens for the changes of parts other servers announce (`WorkspaceSavesOptions.announceAs`), skipping this
  * server's own (`source`), on a connection of its own. A dropped connection is opened again; since notices sent
  * meanwhile are lost, `onResync` is called once it is back
  */
@@ -47,7 +52,7 @@ export async function listenToPartChanges(db: Database, source: string, listener
             const notice = JSON.parse(message.payload) as { s?: unknown; w?: unknown; k?: unknown; n?: unknown };
             if (notice.s === source || typeof notice.w !== 'string' || typeof notice.k !== 'string' || typeof notice.n !== 'string') return;
             if (isReported(CHANGES_CATEGORY)) report(CHANGES_CATEGORY, 'Part change heard', { workspaceId: notice.w, kind: notice.k, name: notice.n });
-            listener({ workspaceId: notice.w, kind: notice.k as PartKind, name: notice.n });
+            listener({ workspaceId: notice.w, kind: notice.k, name: notice.n });
         } catch {
             // not a notice of ours
         }

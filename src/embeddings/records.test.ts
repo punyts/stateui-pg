@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { datasetStateAddress, seededDataset, testPersonOf } from '@punyts/stateui-mcp';
-import type { ServicesStorage, UiPartBodies } from '@punyts/stateui-mcp';
-import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { datasetStateAddress, NamespaceUiInstanceRepository, testPersonOf, userStateAddress } from '@punyts/stateui-mcp';
+import type { UiInstanceRepository, UiPartBodies } from '@punyts/stateui-mcp';
+import { createStatenetParts } from '@punyts/stateui-mcp';
+import type { StatenetParts } from '@punyts/stateui-mcp';
+import { PgEpochStorage, STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
 import { createTestDatabase } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
-import { pgWorkspaceStorage } from '../workspace/PgWorkspaceStorage.js';
+import { workspaceSaves } from '../parts/partReadModel.js';
 import { hashEmbedder } from './Embedder.js';
 import { EmbeddingIndex } from './EmbeddingIndex.js';
 import { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, personRecordSource, queueAllRecords, RECORD_SOURCE, recordSource } from './records.js';
@@ -25,26 +27,30 @@ const TICKET_RECORDS = {
 const APP_BODY = { uses: { data: { tickets: { dataset: 'tickets' }, mine: { model: 'ticket', scope: 'person' } } }, start: 'home', screens: { home: { root: { component: 'panel' } } } } as unknown as UiPartBodies['apps'];
 
 let test: TestDatabase;
-let storage: ServicesStorage;
+let storage: StatenetParts;
+let namespaces: PgEpochStorage;
 let index: EmbeddingIndex;
 let similarity: RecordSimilarity;
 
 const jobs = async (): Promise<Array<{ source_kind: string; source_id: string; field: string }>> =>
     (await test.db.query<{ source_kind: string; source_id: string; field: string }>('SELECT source_kind, source_id, field FROM embedding_job ORDER BY source_id, field')).rows;
 const place = (person: string) => ({ workspaceId: WORKSPACE, parts: storage.parts, appId: APP, person });
+/** A person's instances of the workspace's apps, in the same namespaces */
+const instances = (person: string): UiInstanceRepository => new NamespaceUiInstanceRepository(namespaces, (appId) => userStateAddress(person, appId));
 
 beforeAll(async () => {
     test = await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
-    storage = pgWorkspaceStorage(test.db, WORKSPACE, { embedRecords: true });
+    namespaces = new PgEpochStorage(test.db, () => WORKSPACE, 1000, workspaceSaves({ embedRecords: true }));
+    storage = createStatenetParts({ ownerId: WORKSPACE, storage: namespaces });
     index = new EmbeddingIndex(test.db, hashEmbedder(256), { [RECORD_SOURCE]: recordSource, [PERSON_RECORD_SOURCE]: personRecordSource });
     similarity = new RecordSimilarity(index);
     await storage.parts.create({ kind: 'models', name: 'ticket', body: TICKET_MODEL });
-    await storage.parts.create({ kind: 'data', name: 'tickets', body: { model: 'ticket' } as unknown as UiPartBodies['data'] });
-    await storage.datasets.save(TICKETS_ADDRESS, seededDataset(TICKET_RECORDS), 0);
+    await storage.parts.create({ kind: 'data', name: 'tickets', body: { model: 'ticket', records: TICKET_RECORDS } as unknown as UiPartBodies['data'] });
     await storage.parts.create({ kind: 'apps', name: 'helpdesk', id: APP, body: APP_BODY });
 });
 
 afterAll(async () => {
+    await storage.close();
     await index.stop();
     await test.drop();
 });
@@ -82,13 +88,13 @@ describe('Record embeddings and similar', () => {
     it('should queue only the record and field an edit changes', async () => {
         // Arrange
         await index.drain();
-        const stored = await storage.datasets.load(TICKETS_ADDRESS);
-        const state = structuredClone(stored?.state) as unknown as { data: { records: Record<string, Record<string, string>> } };
-        (state.data.records['t2'] as Record<string, string>)['notes'] = 'single sign on';
-        (state.data.records['t3'] as Record<string, string>)['status'] = 'open';
+        const stored = await storage.parts.findByName('data', 'tickets');
+        const records = structuredClone((stored?.body as unknown as { records: Record<string, Record<string, string>> }).records);
+        (records['t2'] as Record<string, string>)['notes'] = 'single sign on';
+        (records['t3'] as Record<string, string>)['status'] = 'open';
 
         // Act
-        await storage.datasets.save(TICKETS_ADDRESS, { ...seededDataset(state.data.records), revision: (stored?.revision ?? 0) + 1 }, 0);
+        await storage.parts.write('data', 'tickets', { model: 'ticket', records } as unknown as UiPartBodies['data'], stored?.revision ?? 0);
 
         // Assert
         expect(await jobs()).toEqual([{ source_kind: RECORD_SOURCE, source_id: `${TICKETS_ADDRESS}/t2`, field: 'notes' }]);
@@ -97,8 +103,8 @@ describe('Record embeddings and similar', () => {
 
     it("should search a person binding's records of that person only", async () => {
         // Arrange
-        await storage.instances('alice').writeData(APP, 'mine', { model: 'ticket', records: { a1: { title: 'Monitor flickers', notes: '', status: 'open' } } } as never);
-        await storage.instances('bob').writeData(APP, 'mine', { model: 'ticket', records: { b1: { title: 'Monitor flickers badly', notes: '', status: 'open' } } } as never);
+        await instances('alice').writeData(APP, 'mine', { model: 'ticket', records: { a1: { title: 'Monitor flickers', notes: '', status: 'open' } } } as never);
+        await instances('bob').writeData(APP, 'mine', { model: 'ticket', records: { b1: { title: 'Monitor flickers badly', notes: '', status: 'open' } } } as never);
         await index.drain();
 
         // Act
@@ -115,7 +121,7 @@ describe('Record embeddings and similar', () => {
         await index.drain();
 
         // Act
-        await storage.instances(testPersonOf(WORKSPACE)).writeData(APP, 'tickets', { model: 'ticket', records: { t1: { title: 'Printer jams in a test run', notes: '', status: 'open' } } } as never);
+        await instances(testPersonOf(WORKSPACE)).writeData(APP, 'tickets', { model: 'ticket', records: { t1: { title: 'Printer jams in a test run', notes: '', status: 'open' } } } as never);
 
         // Assert: the next test's requeue of the model leaves it out too
         expect(await jobs()).toEqual([]);

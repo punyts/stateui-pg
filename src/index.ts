@@ -1,15 +1,9 @@
 export { STATEUI_PG_MIGRATIONS } from './migrations.js';
 export { grantAggregateEmbeddings } from './roles.js';
-export { pgInstanceNamespaces, pgWorkspaceStorage, txInstances, txSeedDataset } from './workspace/PgWorkspaceStorage.js';
-export type { PgWorkspaceStorageOptions } from './workspace/PgWorkspaceStorage.js';
-export { PgPartRepository } from './workspace/PgPartRepository.js';
-export { listenToPartChanges, PART_CHANNEL } from './workspace/PgPartChanges.js';
-export type { PartChanges, PartChangesOptions, PartNotice } from './workspace/PgPartChanges.js';
-export { PgUiFileRepository } from './workspace/PgUiFileRepository.js';
-export { PgUiFileStore } from './workspace/PgUiFileStore.js';
-export { PgUiErrorLog } from './workspace/PgUiErrorLog.js';
-export { txWorkspaceDb, workspaceDb } from './workspace/WorkspaceDb.js';
-export type { WorkspaceDb } from './workspace/WorkspaceDb.js';
+export { savePartRow, workspaceSaves } from './parts/partReadModel.js';
+export type { WorkspaceSavesOptions } from './parts/partReadModel.js';
+export { announcePart, listenToPartChanges, PART_CHANNEL } from './parts/partChanges.js';
+export type { PartChanges, PartChangesOptions, PartNotice } from './parts/partChanges.js';
 export { hashEmbedder, LOCAL_MODEL, localEmbedder } from './embeddings/Embedder.js';
 export type { EmbedPurpose, Embedder } from './embeddings/Embedder.js';
 export { EmbeddingIndex, enqueueEmbedding } from './embeddings/EmbeddingIndex.js';
@@ -20,4 +14,3 @@ export type { CatalogEntryText, CatalogRanking } from './embeddings/CatalogEmbed
 export { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, personRecordSource, queueAllRecords, queueNamespaceRecordChanges, queueRecordChanges, RECORD_SOURCE, recordSource } from './embeddings/records.js';
 export { RecordSimilarity } from './embeddings/RecordSimilarity.js';
 export type { SimilarAnswer, SimilarPlace, SimilarRecord, SimilarRequest } from './embeddings/RecordSimilarity.js';
-export type { PartChange } from './workspace/PgPartRepository.js';
