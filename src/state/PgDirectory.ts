@@ -1,6 +1,6 @@
 import { FencedError, isResave } from '@punyts/state-sync/authority';
 import type { RevisedChange } from '@punyts/state-sync';
-import type { EpochStorage, OwnershipRecord, OwnershipStore, StoredNamespace } from '@punyts/state-sync/authority';
+import type { BatchSave, EpochStorage, OwnershipRecord, OwnershipStore, StoredNamespace } from '@punyts/state-sync/authority';
 import type { Database, Queryable } from '../db/Database.js';
 import { PgStateStore } from './PgStateStore.js';
 import type { JsonObject } from './PgStateStore.js';
@@ -173,56 +173,72 @@ export class PgEpochStorage implements EpochStorage {
 
     async save(address: string, stored: StoredNamespace, epoch: number): Promise<void> {
         const workspaceId = await this.workspaceOf(address);
+        await this.db.transaction((tx) => this.saveIn(tx, address, workspaceId, stored, epoch), { workspaceIds: [workspaceId] });
+    }
+
+    /**
+     * Saves several namespaces of one owner in one transaction (a write token's batch): each fenced by its epoch and
+     * skipped when it is a save sent again, as `save` does. A fenced one rolls back the whole batch, so it lands whole or
+     * not at all. Heads are locked in address order, so two batches never wait on each other
+     */
+    async saveBatch(saves: readonly BatchSave[]): Promise<void> {
+        const sorted = [...saves].sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
+        const workspaces = await Promise.all(sorted.map((save) => this.workspaceOf(save.address)));
         await this.db.transaction(
             async (tx) => {
-                await tx.query('INSERT INTO namespace_head (address, workspace_id) VALUES ($1, $2) ON CONFLICT (address) DO NOTHING', [address, workspaceId]);
-                const head = (await tx.query<{ revision: string | number; serial: string | number | null; epoch: string | number }>('SELECT revision, serial, epoch FROM namespace_head WHERE address = $1 FOR UPDATE', [address])).rows[0];
-                const current = Number(head?.epoch ?? 0);
-                if (epoch < current) throw new FencedError(address, epoch, current);
-                const from = Number(head?.revision ?? 0);
-                const landed = { revision: from, ...(head?.serial === null || head?.serial === undefined ? {} : { serial: Number(head.serial) }) };
-                // a save sent again (after an aggregate restarted, or over another relay) is what landed: nothing to write
-                if (epoch === current && (from > 0 || landed.serial !== undefined) && isResave(stored, landed)) return;
-                if (this.onSave !== undefined) {
-                    const before: Record<string, JsonObject | undefined> = {};
-                    for (const key of this.onSave.read) before[key] = (await this.store.read(tx, address, key)).value;
-                    await this.onSave.run(tx, { workspaceId, address, before, after: stored.state as JsonObject });
-                }
-                await this.store.write(tx, { workspaceId, address }, '', stored.state as JsonObject, { revision: stored.revision, log: false, epoch });
-                // the authority's own changes are the log, for catch-up and audit (seq 0; the store's row log uses 1 and up)
-                for (const change of stored.log.filter((logged) => logged.revision > from)) {
-                    await tx.query('INSERT INTO state_change (workspace_id, address, revision, seq, epoch, id, path, op, value) VALUES ($1, $2, $3, 0, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING', [
-                        workspaceId,
-                        address,
-                        change.revision,
-                        epoch,
-                        change.id,
-                        change.path,
-                        change.op,
-                        change.value === undefined ? null : JSON.stringify(change.value)
-                    ]);
-                }
-                const requests = stored.requests ?? [];
-                await tx.query('UPDATE namespace_head SET revision = $2, durable_revision = $2, epoch = $3, applied = $4, serial = $5, requests = $6, updated_at = now() WHERE address = $1', [
-                    address,
-                    stored.revision,
-                    epoch,
-                    JSON.stringify(stored.applied),
-                    stored.serial ?? null,
-                    JSON.stringify(requests)
-                ]);
-                // the index of pending requests, without values: what waits, for whom, from whom and until when
-                const pending = requests.filter((request) => request.status === 'pending');
-                await tx.query('DELETE FROM pending_request WHERE address = $1 AND NOT (id = ANY ($2::text[]))', [address, pending.map((request) => request.change.id)]);
-                for (const request of pending) {
-                    await tx.query(
-                        `INSERT INTO pending_request (address, id, workspace_id, owner, subject, at, until) VALUES ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000), to_timestamp($7::double precision / 1000))
-                         ON CONFLICT (address, id) DO UPDATE SET until = EXCLUDED.until`,
-                        [address, request.change.id, workspaceId, ownerOf(address), request.by, request.at, request.until]
-                    );
-                }
+                for (const [index, save] of sorted.entries()) await this.saveIn(tx, save.address, workspaces[index] as string, save.stored, save.epoch);
             },
-            { workspaceIds: [workspaceId] }
+            { workspaceIds: [...new Set(workspaces)] }
         );
+    }
+
+    /** One namespace's save, in a transaction that is open */
+    private async saveIn(tx: Queryable, address: string, workspaceId: string, stored: StoredNamespace, epoch: number): Promise<void> {
+        await tx.query('INSERT INTO namespace_head (address, workspace_id) VALUES ($1, $2) ON CONFLICT (address) DO NOTHING', [address, workspaceId]);
+        const head = (await tx.query<{ revision: string | number; serial: string | number | null; epoch: string | number }>('SELECT revision, serial, epoch FROM namespace_head WHERE address = $1 FOR UPDATE', [address])).rows[0];
+        const current = Number(head?.epoch ?? 0);
+        if (epoch < current) throw new FencedError(address, epoch, current);
+        const from = Number(head?.revision ?? 0);
+        const landed = { revision: from, ...(head?.serial === null || head?.serial === undefined ? {} : { serial: Number(head.serial) }) };
+        // a save sent again (after an aggregate restarted, or over another relay) is what landed: nothing to write
+        if (epoch === current && (from > 0 || landed.serial !== undefined) && isResave(stored, landed)) return;
+        if (this.onSave !== undefined) {
+            const before: Record<string, JsonObject | undefined> = {};
+            for (const key of this.onSave.read) before[key] = (await this.store.read(tx, address, key)).value;
+            await this.onSave.run(tx, { workspaceId, address, before, after: stored.state as JsonObject });
+        }
+        await this.store.write(tx, { workspaceId, address }, '', stored.state as JsonObject, { revision: stored.revision, log: false, epoch });
+        // the authority's own changes are the log, for catch-up and audit (seq 0; the store's row log uses 1 and up)
+        for (const change of stored.log.filter((logged) => logged.revision > from)) {
+            await tx.query('INSERT INTO state_change (workspace_id, address, revision, seq, epoch, id, path, op, value) VALUES ($1, $2, $3, 0, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING', [
+                workspaceId,
+                address,
+                change.revision,
+                epoch,
+                change.id,
+                change.path,
+                change.op,
+                change.value === undefined ? null : JSON.stringify(change.value)
+            ]);
+        }
+        const requests = stored.requests ?? [];
+        await tx.query('UPDATE namespace_head SET revision = $2, durable_revision = $2, epoch = $3, applied = $4, serial = $5, requests = $6, updated_at = now() WHERE address = $1', [
+            address,
+            stored.revision,
+            epoch,
+            JSON.stringify(stored.applied),
+            stored.serial ?? null,
+            JSON.stringify(requests)
+        ]);
+        // the index of pending requests, without values: what waits, for whom, from whom and until when
+        const pending = requests.filter((request) => request.status === 'pending');
+        await tx.query('DELETE FROM pending_request WHERE address = $1 AND NOT (id = ANY ($2::text[]))', [address, pending.map((request) => request.change.id)]);
+        for (const request of pending) {
+            await tx.query(
+                `INSERT INTO pending_request (address, id, workspace_id, owner, subject, at, until) VALUES ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000), to_timestamp($7::double precision / 1000))
+                 ON CONFLICT (address, id) DO UPDATE SET until = EXCLUDED.until`,
+                [address, request.change.id, workspaceId, ownerOf(address), request.by, request.at, request.until]
+            );
+        }
     }
 }

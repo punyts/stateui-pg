@@ -165,6 +165,27 @@ describe('PgEpochStorage', () => {
         expect(left.map((row) => row.id)).toEqual(['r-b']);
         expect(await listed()).toEqual([]);
     });
+
+    it('should save several namespaces in one transaction, write none of them when one is fenced, and skip one sent again', async () => {
+        // Arrange: b moved on to epoch 2
+        const storage = new PgEpochStorage(test.db, () => WORKSPACE);
+        const [a, b] = [`${WORKSPACE}/component/a`, `${WORKSPACE}/component/b`];
+        const at = (revision: number, n: string): StoredNamespace => ({ state: { data: { n } }, revision, log: [{ id: `${n}-${revision}`, path: '$.data.n', op: 'set', value: n, base: 0, revision }], applied: [] });
+        await storage.save(b, at(1, 'b-old'), 2);
+
+        // Act
+        const fenced = storage.saveBatch([{ address: a, stored: at(1, 'a-one'), epoch: 1 }, { address: b, stored: at(2, 'b-two'), epoch: 1 }]);
+        await expect(fenced).rejects.toBeInstanceOf(FencedError);
+        const afterFence = [await storage.load(a), await storage.load(b)];
+        await storage.saveBatch([{ address: b, stored: at(2, 'b-two'), epoch: 2 }, { address: a, stored: at(1, 'a-one'), epoch: 1 }]);
+        await storage.saveBatch([{ address: a, stored: at(1, 'sent again'), epoch: 1 }, { address: b, stored: at(3, 'b-three'), epoch: 2 }]);
+
+        // Assert
+        expect(afterFence[0]).toBeUndefined();
+        expect(afterFence[1]).toMatchObject({ state: { data: { n: 'b-old' } }, revision: 1 });
+        expect(await storage.load(a)).toMatchObject({ state: { data: { n: 'a-one' } }, revision: 1 });
+        expect(await storage.load(b)).toMatchObject({ state: { data: { n: 'b-three' } }, revision: 3 });
+    });
 });
 
 describe('two owner nodes on one database', () => {
