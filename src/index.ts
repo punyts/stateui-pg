@@ -15,3 +15,4 @@ export type { CatalogEntryText, CatalogRanking } from './embeddings/CatalogEmbed
 export { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, personRecordSource, queueAllRecords, queueNamespaceRecordChanges, queueRecordChanges, RECORD_SOURCE, recordSource } from './embeddings/records.js';
 export { RecordSimilarity } from './embeddings/RecordSimilarity.js';
 export type { SimilarAnswer, SimilarPlace, SimilarRecord, SimilarRequest } from './embeddings/RecordSimilarity.js';
+export { PgDatasetSettings, PgWorkspaceApps, STATEUI_APP_TABLES, STATEUI_WORKSPACE_EXPORTS, STATEUI_WORKSPACE_TABLES } from './workspace/WorkspaceApps.js';

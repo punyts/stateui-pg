@@ -3,7 +3,7 @@ import type { Database } from '@punyts/statenet-pg';
 import { LOCAL_MODEL } from './Embedder.js';
 import type { Embedder } from './Embedder.js';
 
-/** One library entry as it is embedded (the shape of `CatalogText` in `@punyts/stateui-mcp`) */
+/** One library entry as it is embedded (the shape of `CatalogText` in `@punyts/statenet/stateui`) */
 export interface CatalogEntryText {
     readonly name: string;
     readonly text: string;
@@ -27,7 +27,7 @@ const literal = (vector: readonly number[]): string => `[${vector.join(',')}]`;
 /**
  * The component library's components and patterns by meaning (`catalog_embedding`), for `ui_components_search` and
  * `ui_patterns_search` when their keywords come back weak. It implements the `CatalogMeanings` port of
- * `@punyts/stateui-mcp`. The entries come with each call; a set is embedded once per version (the hash of its kind and
+ * `@punyts/statenet/stateui`. The entries come with each call; a set is embedded once per version (the hash of its kind and
  * texts) and model, and stored for every server on the database, so a restart does not embed it again
  */
 export class CatalogEmbeddings {
