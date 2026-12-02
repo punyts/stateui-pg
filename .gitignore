@@ -1,3 +1,5 @@
 node_modules/
 dist/
 coverage/
+# The CLI's data directory (the secret key, local TLS) when it runs from here
+data/

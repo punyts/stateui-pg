@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- **`stateui-pg serve`, the browser edge over Postgres** (docs/design/statenet-seed.md, stage 5c). Magnetic's
+  composer and CLI moved here as `@punyts/stateui-pg/serve`: `pgEdgeBackend` (the edge's stores from statenet-pg and
+  this library's workspace tables, the node's storage, search, the component library), `chromiumAgentBrowsers` (the
+  agent's browser over stateui-mcp's `SharedChromium` and `BrowserPreview`), `startPgEdge` and the `stateui-pg` bin
+  (`serve`, `migrate`, `import`, `reindex`, `feedback`, `aggregate`, `relay-certificate`). Search moved here
+  (`src/search`). `@punyts/stateui-pg/testing` has `edgeTestDatabase` and `roleDatabases`. Breaking: the
+  environment is `EDGE_*` (was `MAGNETIC_*`), and `EDGE_MAIL_SERVICE` is needed with `EDGE_MAIL_FROM`. Magnetic's
+  route tests moved to `src/serve/**/*.test.ts` (over HTTP), its browser tests to `npm run test:browser`; the new
+  `options.test.ts` case "should take the mail sender with the name the emails give the service".
+- **The advisory locks report as `stateui-pg.lock`** (was `magnetic.lock`). Test:
+  `src/serve/storage/workspace/reporting.test.ts`.
 - **Depends on statenet instead of stateui-mcp** (docs/design/statenet-seed.md, stage 5b). The StateUI types and
   services it used (`createStatenetParts`, the release and instance ports, the state addresses) are
   `@punyts/statenet/stateui` now. Covered by the existing suite.

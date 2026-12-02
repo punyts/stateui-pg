@@ -6,7 +6,9 @@
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "exports": {
-        ".": "./dist/index.js"
+        ".": "./dist/index.js",
+        "./serve": "./dist/serve/index.js",
+        "./testing": "./dist/serve/testing/index.js"
     },
     "files": [
         "dist",
@@ -20,7 +22,11 @@
     "scripts": {
         "build": "tsc -p tsconfig.build.json",
         "typecheck": "tsc -p tsconfig.json --noEmit",
-        "test": "vitest run"
+        "test": "vitest run",
+        "test:browser": "vitest run -c vitest.browser.config.ts",
+        "start": "node dist/serve/cli.js",
+        "start:live": "node --env-file-if-exists=../.env dist/serve/cli.js",
+        "start:beta": "node --env-file=../docker/beta.dev.env dist/serve/cli.js"
     },
     "keywords": [
         "punyts",
@@ -34,12 +40,20 @@
         "@punyts/state-sync": "^0.8.0",
         "@punyts/statenet": "^0.1.0",
         "@punyts/statenet-pg": "^0.1.0",
+        "@punyts/stateui-components": "^0.1.0",
+        "@punyts/stateui-mcp": "^0.1.0",
         "pg": "^8.16.3"
     },
     "devDependencies": {
         "@types/node": "^26.1.1",
         "@types/pg": "^8.15.5",
+        "@types/ws": "^8.18.1",
+        "playwright": "^1.61.1",
         "typescript": "^5.9.3",
-        "vitest": "^4.1.10"
+        "vitest": "^4.1.10",
+        "ws": "^8.21.1"
+    },
+    "bin": {
+        "stateui-pg": "dist/serve/cli.js"
     }
 }
