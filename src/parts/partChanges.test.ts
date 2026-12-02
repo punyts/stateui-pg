@@ -60,6 +60,29 @@ describe('the part read model', () => {
         expect(renamed.map((row) => `${row.kind}/${row.name}@${row.revision}`)).toEqual(['data/orders@1', 'models/purchase@1']);
         expect(deleted.map((row) => `${row.kind}/${row.name}`)).toEqual(['data/orders']);
     });
+
+    it("should keep who made a part's newest change, an agent's or a person's, and keep it through a save without changes", async () => {
+        // Arrange
+        const storage = server();
+        const id = newId();
+        const change = (revision: number, actor?: string) => ({ id: `c${revision}`, path: '$.fields', op: 'set' as const, value: {}, base: revision - 1, revision, ...(actor !== undefined && { actor }) });
+        const updatedBy = async (): Promise<string | null | undefined> =>
+            test.db.transaction(async (tx) => (await tx.query<{ updated_by: string | null }>('SELECT updated_by FROM part WHERE id = $1', [id])).rows[0]?.updated_by, { workspaceIds: [WORKSPACE] });
+        const state = { ...header('models', id), fields: {} };
+
+        // Act
+        await storage.save('w/model/actors', { state: state as never, revision: 1, log: [change(1, '1000000007')], applied: [] }, 1);
+        const byPerson = await updatedBy();
+        await storage.save('w/model/actors', { state: state as never, revision: 3, log: [change(2, '1000000007'), change(3, 'agent-1')], applied: [] }, 1);
+        const byAgent = await updatedBy();
+        await storage.save('w/model/actors', { state: state as never, revision: 3, log: [], applied: [] }, 2);
+        const kept = await updatedBy();
+
+        // Assert
+        expect(byPerson).toBe('1000000007');
+        expect(byAgent).toBe('agent-1');
+        expect(kept).toBe('agent-1');
+    });
 });
 
 describe('part changes across servers', () => {

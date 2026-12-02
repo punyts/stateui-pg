@@ -7,7 +7,8 @@
 -- the other keyed maps), and jsonb would sort the keys.
 
 -- One part: a kind, a name unique within the kind, and its body. The id never changes, so a rename keeps it: its batch
--- saves the new name first, which moves the row of that id to it, and the emptied old name then finds no row of its own
+-- saves the new name first, which moves the row of that id to it, and the emptied old name then finds no row of its own.
+-- updated_by is who made the newest change of the part (a person or agent id, never a name), null for the node's own logic
 CREATE TABLE part (
     workspace_id uuid NOT NULL,
     kind text NOT NULL CHECK (kind IN ('apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns')),
@@ -17,6 +18,7 @@ CREATE TABLE part (
     body json NOT NULL,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
+    updated_by text,
     PRIMARY KEY (workspace_id, kind, id),
     CONSTRAINT part_name UNIQUE (workspace_id, kind, name)
 );

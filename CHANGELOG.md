@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A part's row names who last changed it.** `part.updated_by` is the actor of the newest change of the save that
+  wrote the row (`NamespaceSave.changes`): a person's or agent's id, null for the node's own logic; a save without
+  changes keeps it. The baseline changed: reset the database. Test: `src/parts/partChanges.test.ts` ("should keep who
+  made a part's newest change…").
 - **The part workspace keeps only parts** (docs/design/statenet-seed.md, stage 1). Breaking: the file tables
   (`app_file`, `app_file_content`, `preview_error`) moved to Magnetic's baseline; row-level security covers
   `part` alone. The part read model keeps a part's state without `@part`, and a dataset's
