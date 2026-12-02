@@ -18,7 +18,7 @@ state tables). It holds what a database-backed StateUI server keeps beside the s
 - Embeddings: `EmbeddingIndex` (the queue and search), `CatalogEmbeddings`, `RecordSimilarity`, and the source texts of
   parts and records; `localEmbedder` and `hashEmbedder`.
 
-The test database is `PUNYTS_TEST_DATABASE_URL`, or the one `npm run magnetic:db` starts in Docker
+The test database is `PUNYTS_TEST_DATABASE_URL`, or the one `npm run db` starts in Docker
 (`postgres://magnetic:magnetic@127.0.0.1:5433/magnetic`).
 
 The design is `docs/design/magnetic-postgres.md` in the workspace. Postgres 16 or later with the `vector` extension
