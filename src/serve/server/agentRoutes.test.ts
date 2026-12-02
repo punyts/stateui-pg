@@ -170,43 +170,102 @@ describe('Agent turns', () => {
         expect(built).not.toContain('data-blank');
     });
 
-    it("should keep a person's mode and language, show the editor in them, and refuse an unknown one", async () => {
+    it("should keep a person's mode and language in their settings, show the editor in them, and refuse an unknown one", async () => {
         // Arrange
-        const choose = (body: unknown): Promise<Response> => fetch(`${magnetic.origin}/prefs`, { method: 'POST', headers: { Cookie: alice, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const choose = (body: unknown): Promise<Response> => fetch(`${magnetic.origin}/settings/person`, { method: 'POST', headers: { Cookie: alice, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
         // Act
         const chosen = await choose({ mode: 'dark', language: 'de' });
         const editor = await (await fetch(`${magnetic.origin}/edit/${appId}`, { headers: { Cookie: alice } })).text();
         const unknown = await choose({ language: 'xx' });
         const signIn = await (await fetch(`${magnetic.origin}/signin`, { headers: { 'Accept-Language': 'fr-FR,fr;q=0.9' } })).text();
-        await choose({ mode: 'system', language: 'en' });
+        await choose({ mode: null, language: null });
 
         // Assert
-        expect(await chosen.json()).toEqual({ mode: 'dark', language: 'de' });
-        expect(editor).toContain('<html lang="de" data-mode="dark">');
-        expect(editor).toContain('data-mode="dark" data-locale="de"');
+        expect(await chosen.json()).toEqual({ mode: 'dark', motion: 'system', language: 'de', persona: '', personas: [] });
+        expect(editor).toContain('<html lang="de" data-mode="dark" data-motion="system">');
+        expect(editor).toContain('data-mode="dark" data-motion="system" data-locale="de"');
+        expect(editor).toContain('<script type="module" src="/assets/settings.js"></script>');
         expect(editor).toContain('"shell.placeholder":"Was sollen wir bauen?"');
         expect(editor).toContain('id="magnetic-text"');
         expect(unknown.status).toBe(400);
-        expect(signIn).toContain('<html lang="fr" data-mode="system">');
+        expect(signIn).toContain('<html lang="fr" data-mode="system" data-motion="system">');
+        expect(signIn).not.toContain('/assets/settings.js');
         expect(signIn).toContain('Se connecter à Magnetic');
     });
 
     it("should run an app in the browser's language it holds when it lacks the person's, and keep the editor in the person's", async () => {
         // Arrange
-        const choose = (body: unknown): Promise<Response> => fetch(`${magnetic.origin}/prefs`, { method: 'POST', headers: { Cookie: alice, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const choose = (body: unknown): Promise<Response> => fetch(`${magnetic.origin}/settings/person`, { method: 'POST', headers: { Cookie: alice, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         await choose({ language: 'de' });
         const headers = { Cookie: alice, 'Accept-Language': 'fr, en-US;q=0.8' };
 
         // Act
         const run = await (await fetch(`${magnetic.origin}/apps/${appId}`, { headers })).text();
         const editor = await (await fetch(`${magnetic.origin}/edit/${appId}`, { headers })).text();
-        await choose({ language: 'en' });
+        await choose({ language: null });
 
         // Assert
         expect(run).toContain('<html lang="de"');
         expect(run).toContain('data-locale="en"');
         expect(editor).toContain('data-locale="de"');
+    });
+
+    it("should lay the persona this device uses over the person's settings, keep it in the device's cookie only, and refuse one they lack", async () => {
+        // Arrange
+        const choose = (body: unknown, cookie = alice): Promise<Response> => fetch(`${magnetic.origin}/settings/person`, { method: 'POST', headers: { Cookie: cookie, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        await choose({ mode: 'dark', personas: { work: { mode: 'light', language: 'fr' } } });
+
+        // Act
+        const switched = await choose({ persona: 'work' });
+        const device = `${alice}; ${(switched.headers.get('set-cookie') ?? '').split(';')[0] ?? ''}`;
+        const onDevice = await (await fetch(`${magnetic.origin}/edit/${appId}`, { headers: { Cookie: device } })).text();
+        const elsewhere = await (await fetch(`${magnetic.origin}/edit/${appId}`, { headers: { Cookie: alice } })).text();
+        const missing = await choose({ persona: 'home' });
+        const misnamed = await choose({ personas: { '12': { mode: 'dark' } } });
+        const wrong = await choose({ personas: { work: { mode: 'sepia' } } });
+        const back = await choose({ persona: '' }, device);
+        await choose({ mode: null, personas: { work: null } });
+
+        // Assert
+        expect(await switched.json()).toEqual({ mode: 'light', motion: 'system', language: 'fr', persona: 'work', personas: ['work'] });
+        expect(switched.headers.get('set-cookie')).toMatch(/^magnetic_persona=work;.*HttpOnly/);
+        expect(onDevice).toContain('<html lang="fr" data-mode="light"');
+        expect(elsewhere).toContain('data-mode="dark"');
+        expect(missing.status).toBe(400);
+        expect(misnamed.status).toBe(400);
+        expect(wrong.status).toBe(400);
+        expect(await back.json()).toMatchObject({ mode: 'dark', persona: '' });
+        expect(back.headers.get('set-cookie')).toMatch(/^magnetic_persona=;.*Max-Age=0/);
+    });
+
+    it("should send a page the person's settings in use on opening and after a change", async () => {
+        // Arrange
+        const controller = new AbortController();
+        const stream = await fetch(`${magnetic.origin}/settings/person/events`, { headers: { Cookie: alice }, signal: controller.signal });
+        const reader = (stream.body as ReadableStream<Uint8Array>).getReader();
+        const decoder = new TextDecoder();
+        let text = '';
+        const until = async (seen: () => boolean): Promise<void> => {
+            while (!seen()) {
+                const { value, done } = await reader.read();
+                if (done) return;
+                text += decoder.decode(value, { stream: true });
+            }
+        };
+        const looks = (): unknown[] => [...text.matchAll(/^data: (.*)$/gm)].map((match) => JSON.parse(match[1] ?? 'null'));
+
+        // Act
+        await until(() => looks().length >= 1);
+        await fetch(`${magnetic.origin}/settings/person`, { method: 'POST', headers: { Cookie: alice, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ motion: 'reduced' }) });
+        await until(() => looks().length >= 2);
+        controller.abort();
+        await fetch(`${magnetic.origin}/settings/person`, { method: 'POST', headers: { Cookie: alice, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ motion: null }) });
+
+        // Assert
+        expect(stream.headers.get('content-type')).toMatch(/^text\/event-stream/);
+        expect(looks()[0]).toMatchObject({ mode: 'system', motion: 'system' });
+        expect(looks()[1]).toMatchObject({ mode: 'system', motion: 'reduced' });
     });
 
     it('should open an own app with the editor hidden and the zoom chords named, and the editor with it shown', async () => {

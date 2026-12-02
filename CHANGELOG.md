@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Settings, not preferences.** `serve` no longer passes a preference store: the edge keeps a person's
+  settings in `<person>/settings` (statenet's docs/design/person-settings.md). `agentRoutes.test.ts` covers
+  `/settings/person` (mode and language, a persona per device in its cookie, refused values and names) and the
+  settings stream.
 - **Magnetic's settings left the options.** The service's name, the beta's places, the amounts to buy, the server
   orgs' names and the privacy contact are the system owner's dataset (statenet's `Settings`), edited on Admin,
   Settings. Breaking: `EDGE_OPERATOR`, `EDGE_CONTACT_EMAIL`, `EDGE_TOP_UPS`/`--top-ups` and
