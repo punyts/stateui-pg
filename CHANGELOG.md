@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **Magnetic's settings left the options.** The service's name, the beta's places, the amounts to buy, the server
+  orgs' names and the privacy contact are the system owner's dataset (statenet's `Settings`), edited on Admin,
+  Settings. Breaking: `EDGE_OPERATOR`, `EDGE_CONTACT_EMAIL`, `EDGE_TOP_UPS`/`--top-ups` and
+  `EDGE_ALLOWANCE_USERS`/`--allowance-users` are gone; the seeded beta takes its places and org name from the seed's
+  settings; the server orgs are made by `kind`. Tests: `src/serve/options.test.ts`, `server/admin.test.ts`,
+  `server/beta.test.ts`, `billing/billing.test.ts`, `server/feedback.test.ts`, `server/publicOrigins.test.ts`,
+  `mail/mail.test.ts`.
 - **`stateui-pg serve`, the browser edge over Postgres** (docs/design/statenet-seed.md, stage 5c). Magnetic's
   composer and CLI moved here as `@punyts/stateui-pg/serve`: `pgEdgeBackend` (the edge's stores from statenet-pg and
   this library's workspace tables, the node's storage, search, the component library), `chromiumAgentBrowsers` (the

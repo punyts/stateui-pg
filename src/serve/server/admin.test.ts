@@ -29,7 +29,7 @@ describe('The admin pages over HTTP', () => {
     let bob: string;
     let bobId: string;
     let carolId: string;
-    const LIMITS = { perUserTotal: 5, allowanceUsers: 2, monthly: 100 };
+    const LIMITS = { perUserTotal: 5, monthly: 100 };
     const signIn = async (user: string): Promise<{ cookie: string; id: string }> => {
         const response = await fetch(`${magnetic.origin}/signin/dev`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ user }).toString(), redirect: 'manual' });
         const cookie = (response.headers.get('set-cookie') ?? '').split(';')[0] as string;
@@ -57,6 +57,8 @@ describe('The admin pages over HTTP', () => {
             admins: ['Ops@Example.com'],
             agent: { budgets: LIMITS }
         });
+        // the beta's places are a setting
+        await magnetic.settings.save({ ...magnetic.settings.record, places: 2 });
         const alice = await signIn('alice');
         admin = alice.cookie;
         await magnetic.database.query("UPDATE app_user SET email = 'ops@example.com', email_verified = true, created_at = '2026-11-01' WHERE id = $1", [alice.id]);
@@ -116,7 +118,7 @@ describe('The admin pages over HTTP', () => {
 
     it('should list people in sign-in order with who got the allowance, and give agent use that lets them start a turn', async () => {
         // Arrange: carol is third, so she got nothing
-        const budgets = new Budgets(magnetic.database, LIMITS);
+        const budgets = new Budgets(magnetic.database, { ...LIMITS, allowanceUsers: 2 });
         expect(await budgets.check(carolId)).toMatch(/first 2 people/);
 
         // Act
@@ -136,5 +138,33 @@ describe('The admin pages over HTTP', () => {
         expect(await budgets.check(carolId)).toBeUndefined();
         expect((await magnetic.database.query("SELECT kind, dollars::float AS dollars, note FROM agent_credit WHERE user_id = $1", [carolId])).rows).toEqual([{ kind: 'gift', dollars: 2.5, note: 'Beta tester' }]);
         expect((await post(`/admin/people/${carolId}/give`, bob, { dollars: '5' })).status).toBe(404);
+    });
+
+    it("should show Magnetic's settings on the Settings tab and save them, so the privacy page and the sign-in title follow, and refuse a wrong one", async () => {
+        // Arrange
+        const json = (body: Record<string, string>): Promise<Response> =>
+            fetch(`${magnetic.origin}/admin/settings`, { method: 'POST', headers: { Cookie: admin, Origin: magnetic.origin, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const fields = { siteName: 'Acme Apps', sitePlaces: '2', siteTopUps: '10, 25', siteBetaOrg: 'Acme beta', siteCompanyOrg: '', siteOperator: 'Acme Ltd', siteContact: 'privacy@acme.example', at: '1' };
+        const before = await data('/admin/settings', admin);
+        const privacyBefore = await fetch(`${magnetic.origin}/privacy`);
+
+        // Act
+        const saved = await json(fields);
+        const refused = await json({ ...fields, sitePlaces: 'many', siteContact: 'nobody' });
+        const after = await data('/admin/settings?done=saved', admin);
+        const privacy = await (await fetch(`${magnetic.origin}/privacy`)).text();
+        const signInPage = await (await fetch(`${magnetic.origin}/signin`)).text();
+
+        // Assert
+        expect(before['$.data.admin']).toMatchObject({ section: 'settings', siteName: 'Magnetic', sitePlaces: '2', siteOperator: '' });
+        expect(privacyBefore.status).toBe(404);
+        expect(await saved.json()).toEqual({ next: '/admin/settings?done=saved' });
+        expect(refused.status).toBe(400);
+        expect(((await refused.json()) as { message: string }).message).toMatch(/^Not saved: .*whole number.*email address/);
+        expect(after['$.data.admin']).toMatchObject({ notice: 'Saved: every page uses them now.', siteName: 'Acme Apps', siteContact: 'privacy@acme.example' });
+        expect(privacy).toContain('Acme Apps is run by Acme Ltd');
+        expect(signInPage).toContain('<title>Sign in to Acme Apps</title>');
+        expect(magnetic.settings.current).toMatchObject({ places: 2, topUps: [10, 25] });
+        expect((await post('/admin/settings', bob, { siteName: 'Bob' })).status).toBe(404);
     });
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
-import { BETA_ORG_NAME, CHAT_SOURCE, localSecretKey, localTls, type ServerOrg } from '@punyts/statenet/edge';
+import { CHAT_SOURCE, localSecretKey, localTls, seedSettings, type ServerOrg } from '@punyts/statenet/edge';
 import { sesMailer } from '@punyts/statenet/edge';
 import { join } from 'node:path';
 import { generateKeyPair } from '@punyts/statenet';
@@ -226,7 +226,7 @@ async function main(): Promise<void> {
             process.exitCode = 2;
             return;
         }
-        seeded = await seedBeta(database, { scenario: options.seed, slug: options.betaOrg as string, places: options.allowanceUsers ?? 100, allowance: options.userAllowance ?? 5, ...(options.betaBudget !== undefined && { budget: options.betaBudget }), ...(options.internalOrg !== undefined && { internal: { slug: options.internalOrg, ...(options.internalBudget !== undefined && { budget: options.internalBudget }) } }) });
+        seeded = await seedBeta(database, { scenario: options.seed, slug: options.betaOrg as string, places: seedSettings().places, allowance: options.userAllowance ?? 5, ...(options.betaBudget !== undefined && { budget: options.betaBudget }), ...(options.internalOrg !== undefined && { internal: { slug: options.internalOrg, ...(options.internalBudget !== undefined && { budget: options.internalBudget }) } }) });
         const { personas, testers, placesTaken, places } = seeded.made;
         process.stderr.write(`stateui-pg: seeded ${options.seed}: ${personas} new personas, ${testers} new testers, ${placesTaken} of ${places} places taken\n`);
     }
@@ -239,8 +239,8 @@ async function main(): Promise<void> {
     if (mock !== undefined) providers.push({ name: 'mock', label: 'Sign in with the mock provider', issuer: mock.issuer, clientId: mock.clientId, clientSecret: mock.clientSecret });
     // The company org and the beta org, made at start with their admins invited (docs/design/magnetic-orgs-and-invites.md)
     const serverOrgs: ServerOrg[] = [
-        ...(options.internalOrg !== undefined ? [{ slug: options.internalOrg, name: options.internalOrg, pages: true as const, ...(options.internalBudget !== undefined && { monthlyBudget: options.internalBudget }) }] : []),
-        ...(options.betaOrg !== undefined ? [{ slug: options.betaOrg, name: BETA_ORG_NAME, ...(options.betaBudget !== undefined && { monthlyBudget: options.betaBudget }) }] : [])
+        ...(options.internalOrg !== undefined ? [{ slug: options.internalOrg, kind: 'company' as const, pages: true as const, ...(options.internalBudget !== undefined && { monthlyBudget: options.internalBudget }) }] : []),
+        ...(options.betaOrg !== undefined ? [{ slug: options.betaOrg, kind: 'beta' as const, ...(options.betaBudget !== undefined && { monthlyBudget: options.betaBudget }) }] : [])
     ];
     const network = options.network === undefined ? undefined : await networkOf(options.network, options.dataDir);
     const server = await startPgEdge({
@@ -258,20 +258,19 @@ async function main(): Promise<void> {
         ...(options.runtimeDir !== undefined && { runtimeDir: options.runtimeDir }),
         ...(options.publicOrigin !== undefined && { publicOrigin: options.publicOrigin }),
         ...(options.runtimeOrigin !== undefined && { runtimeOrigin: options.runtimeOrigin }),
-        ...(options.privacy !== undefined && { privacy: options.privacy }),
         providers,
         allowHttpProviders: mock !== undefined,
         secretKey: await secretKey(),
         ...(options.mail !== undefined && { mailer: sesMailer(options.mail) }),
         ...(options.statenet !== undefined && { statenet: options.statenet }),
-        ...(options.stripe !== undefined && { payments: { stripe: options.stripe, ...(options.topUps !== undefined && { topUps: options.topUps }) } }),
+        ...(options.stripe !== undefined && { payments: { stripe: options.stripe } }),
         ...(admins.length > 0 && { admins }),
         ...(serverOrgs.length > 0 && { serverOrgs }),
-        agent: { ...(options.mockAgent && { model: new MockAgentModel(undefined, mockUsage) }), modelName: options.model, ...(options.models !== undefined && { models: options.models }), effort: options.effort, web: options.agentWeb, budgets: { dailyPerUser: options.dailyBudget, perUserTotal: options.userAllowance, allowanceUsers: options.allowanceUsers, betaOrg: options.betaOrg, monthly: options.monthlyBudget } }
+        agent: { ...(options.mockAgent && { model: new MockAgentModel(undefined, mockUsage) }), modelName: options.model, ...(options.models !== undefined && { models: options.models }), effort: options.effort, web: options.agentWeb, budgets: { dailyPerUser: options.dailyBudget, perUserTotal: options.userAllowance, betaOrg: options.betaOrg, monthly: options.monthlyBudget } }
     });
     for (const provider of server.signIn.providers) process.stderr.write(`stateui-pg: ${provider.name} redirect URI ${server.signIn.redirectUri(provider.name)}\n`);
     if (options.mockAgent) process.stderr.write('stateui-pg: agent is the scripted mock agent; no API calls\n');
-    else process.stderr.write(`stateui-pg: agent ${options.model} by default (${options.effort}), budget ${[options.userAllowance !== undefined && `$${options.userAllowance} per user in all${options.allowanceUsers !== undefined ? ` for the first ${options.allowanceUsers}` : ''}${options.betaOrg !== undefined ? ` of the beta org ${options.betaOrg}` : ''}`, options.dailyBudget !== undefined && `$${options.dailyBudget} per user per day`, `$${options.monthlyBudget} per month`].filter(Boolean).join(', ')}${process.env['ANTHROPIC_API_KEY'] === undefined ? '; ANTHROPIC_API_KEY is not set, so agent turns will fail' : ''}\n`);
+    else process.stderr.write(`stateui-pg: agent ${options.model} by default (${options.effort}), budget ${[options.userAllowance !== undefined && `$${options.userAllowance} per user in all${options.betaOrg !== undefined ? ` of the beta org ${options.betaOrg}` : ''}`, options.dailyBudget !== undefined && `$${options.dailyBudget} per user per day`, `$${options.monthlyBudget} per month`].filter(Boolean).join(', ')}${process.env['ANTHROPIC_API_KEY'] === undefined ? '; ANTHROPIC_API_KEY is not set, so agent turns will fail' : ''}\n`);
     if (options.stripe !== undefined) process.stderr.write(`stateui-pg: agent use can be bought through Stripe; its webhook is ${server.origin}/billing/stripe\n`);
     process.stderr.write(`stateui-pg: ${server.origin}\n`);
     if (server.networkOrigin !== undefined) process.stderr.write(`stateui-pg: on the local network at ${server.networkOrigin}\n`);

@@ -58,9 +58,10 @@ describe('A server behind a proxy, at two public origins', () => {
             starter: 'none',
             browser: noBrowser,
             publicOrigin: 'https://magnetic.example',
-            runtimeOrigin: 'https://run.magnetic.example',
-            privacy: { operator: 'Example Operator', email: 'privacy@magnetic.example' }
+            runtimeOrigin: 'https://run.magnetic.example'
         });
+        // who runs the server is a setting
+        await magnetic.settings.save({ ...magnetic.settings.record, operator: 'Example Operator', contactEmail: 'privacy@magnetic.example' });
         port = magnetic.port;
     });
 

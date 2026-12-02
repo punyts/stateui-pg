@@ -35,8 +35,6 @@ export interface CliOptions {
     publicOrigin: string | undefined;
     /** The runtime frame's origin behind a proxy, such as https://run.magnetic.example */
     runtimeOrigin: string | undefined;
-    /** Who runs the server and where privacy requests go, for /privacy */
-    privacy: { operator: string; email: string } | undefined;
     /** Runs a mock OpenID Connect provider beside the server, to try the provider sign-in without LinkedIn */
     mockProvider: boolean;
     /** LinkedIn's client, from the environment only so the secret stays out of the process list */
@@ -61,9 +59,7 @@ export interface CliOptions {
     dailyBudget: number | undefined;
     /** Dollars per user ever (a one-time allowance); undefined for none */
     userAllowance: number | undefined;
-    /** Only the first this many people get the allowance; undefined for everyone */
-    allowanceUsers: number | undefined;
-    /** The slug of the beta org, whose first `allowanceUsers` members get the allowance (docs/design/magnetic-beta.md) */
+    /** The slug of the beta org, whose first members get the allowance, as many as the beta's places setting (docs/design/magnetic-beta.md) */
     betaOrg: string | undefined;
     /** The beta org's agent budget per UTC month, given when the server makes the org */
     betaBudget: number | undefined;
@@ -75,8 +71,6 @@ export interface CliOptions {
     admins: string[];
     /** Stripe, for people to buy agent use after their allowance (environment only); undefined without both keys */
     stripe: { secretKey: string; webhookSecret: string } | undefined;
-    /** The amounts of agent use offered, in dollars */
-    topUps: number[] | undefined;
     /** Dollars for the whole server per UTC month */
     monthlyBudget: number;
     /** This server as one of several on the database, a node of the statenet: set by `--mesh-port` */
@@ -188,10 +182,8 @@ The agent (the API key comes from ANTHROPIC_API_KEY):
   --daily-budget <usd>   Dollars each user may spend per UTC day, or off (env EDGE_DAILY_BUDGET, default 1)
   --user-allowance <usd> Dollars each user may spend ever, a one-time allowance such as a beta's
                          (env EDGE_USER_ALLOWANCE, default none)
-  --allowance-users <n>  Only the first n people (by first sign-in) get the allowance; the others may buy
-                         agent use (env EDGE_ALLOWANCE_USERS, default everyone)
   --beta-org <slug>      The beta org: people join it through the beta link on Admin, and only its first
-                         --allowance-users members get the allowance. Needs EDGE_SECRET_KEY
+                         members get the allowance, as many as the places on Admin, Settings. Needs EDGE_SECRET_KEY
                          (env EDGE_BETA_ORG, default none)
   --beta-budget <usd>    The beta org's agent budget per UTC month, set when the server makes the org
                          (env EDGE_BETA_BUDGET, default none)
@@ -201,8 +193,6 @@ The agent (the API key comes from ANTHROPIC_API_KEY):
   --internal-budget <usd> The company org's agent budget per UTC month, set when the server makes the org
                          (env EDGE_INTERNAL_BUDGET, default none)
   --monthly-budget <usd> Dollars the server may spend per UTC month (env EDGE_MONTHLY_BUDGET, default 100)
-  --top-ups <usd,...>    The amounts of agent use people may buy after their allowance
-                         (env EDGE_TOP_UPS, default 10,25,50)
 
 Admin pages, /admin: feedback, people and giving agent use (environment only):
   EDGE_ADMIN_EMAILS                Comma-separated; a person whose verified email is listed is an admin, and
@@ -324,15 +314,6 @@ const parseDollars = (name: string, text: string): number => {
     return value;
 };
 
-/** Amounts of agent use to buy: whole or cent dollars from 1 to 1,000, comma-separated */
-const parseTopUps = (text: string): number[] => {
-    const amounts = text.split(',').map((part) => Number(part.trim()));
-    if (amounts.length === 0 || amounts.some((amount) => !Number.isFinite(amount) || amount < 1 || amount > 1000 || Math.round(amount * 100) !== amount * 100)) {
-        throw new UsageError(`Invalid top-ups: ${text} (dollars from 1 to 1000, comma-separated, such as 10,25,50)`);
-    }
-    return [...new Set(amounts)].sort((a, b) => a - b);
-};
-
 const parseOptionalDollars =(name: string, text: string): number | undefined => (text.trim() === 'off' ? undefined : parseDollars(name, text));
 
 const parseEmbedding = (text: string): 'local' | 'hash' | 'off' => {
@@ -384,11 +365,6 @@ export function parseOptions(argv: readonly string[], env: Readonly<Record<strin
     let runtimeDir = env['EDGE_RUNTIME_DIR'];
     let publicOrigin = env['EDGE_PUBLIC_ORIGIN'] !== undefined ? parseOrigin(env['EDGE_PUBLIC_ORIGIN']) : undefined;
     let runtimeOrigin = env['EDGE_RUNTIME_ORIGIN'] !== undefined ? parseOrigin(env['EDGE_RUNTIME_ORIGIN']) : undefined;
-    const operator = env['EDGE_OPERATOR']?.trim() || undefined;
-    const contactEmail = env['EDGE_CONTACT_EMAIL']?.trim() || undefined;
-    if ((operator === undefined) !== (contactEmail === undefined)) throw new UsageError('EDGE_OPERATOR and EDGE_CONTACT_EMAIL go together, for the privacy page');
-    if (contactEmail !== undefined && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(contactEmail)) throw new UsageError('EDGE_CONTACT_EMAIL is not an email address');
-    const privacy = operator !== undefined && contactEmail !== undefined ? { operator, email: contactEmail } : undefined;
     const linkedIn = parseLinkedIn(env);
     const secretKey = env['EDGE_SECRET_KEY']?.trim() || undefined;
     const mailFrom = env['EDGE_MAIL_FROM']?.trim() || undefined;
@@ -405,13 +381,11 @@ export function parseOptions(argv: readonly string[], env: Readonly<Record<strin
     let agentWeb = env['EDGE_AGENT_WEB'] !== undefined && env['EDGE_AGENT_WEB'] !== '' ? parseAgentWeb(env['EDGE_AGENT_WEB']) : 'off';
     let dailyBudget = env['EDGE_DAILY_BUDGET'] !== undefined ? parseOptionalDollars('daily budget', env['EDGE_DAILY_BUDGET']) : 1;
     let userAllowance = env['EDGE_USER_ALLOWANCE'] !== undefined && env['EDGE_USER_ALLOWANCE'] !== '' ? parseOptionalDollars('user allowance', env['EDGE_USER_ALLOWANCE']) : undefined;
-    let allowanceUsers = env['EDGE_ALLOWANCE_USERS'] !== undefined && env['EDGE_ALLOWANCE_USERS'] !== '' ? parseCount('allowance users', env['EDGE_ALLOWANCE_USERS']) : undefined;
     let betaOrg = env['EDGE_BETA_ORG']?.trim() || undefined;
     let betaBudget = env['EDGE_BETA_BUDGET'] !== undefined && env['EDGE_BETA_BUDGET'] !== '' ? parseDollars('beta budget', env['EDGE_BETA_BUDGET']) : undefined;
     let internalOrg = env['EDGE_INTERNAL_ORG']?.trim() || undefined;
     let internalBudget = env['EDGE_INTERNAL_BUDGET'] !== undefined && env['EDGE_INTERNAL_BUDGET'] !== '' ? parseDollars('internal budget', env['EDGE_INTERNAL_BUDGET']) : undefined;
     let monthlyBudget = env['EDGE_MONTHLY_BUDGET'] !== undefined ? parseDollars('monthly budget', env['EDGE_MONTHLY_BUDGET']) : 100;
-    let topUps = env['EDGE_TOP_UPS'] !== undefined && env['EDGE_TOP_UPS'] !== '' ? parseTopUps(env['EDGE_TOP_UPS']) : undefined;
     const admins = (env['EDGE_ADMIN_EMAILS'] ?? '').split(',').map((email) => email.trim().toLowerCase()).filter((email) => email !== '');
     for (const email of admins) if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new UsageError(`Invalid admin email: ${email}`);
     const stripeSecretKey = env['EDGE_STRIPE_SECRET_KEY']?.trim() || undefined;
@@ -530,9 +504,6 @@ export function parseOptions(argv: readonly string[], env: Readonly<Record<strin
             case '--user-allowance':
                 userAllowance = parseOptionalDollars('user allowance', value());
                 break;
-            case '--allowance-users':
-                allowanceUsers = parseCount('allowance users', value());
-                break;
             case '--beta-org':
                 betaOrg = value();
                 break;
@@ -547,9 +518,6 @@ export function parseOptions(argv: readonly string[], env: Readonly<Record<strin
                 break;
             case '--monthly-budget':
                 monthlyBudget = parseDollars('monthly budget', value());
-                break;
-            case '--top-ups':
-                topUps = parseTopUps(value());
                 break;
             case '--mesh-port':
                 meshPort = parsePort(value());
@@ -617,5 +585,5 @@ export function parseOptions(argv: readonly string[], env: Readonly<Record<strin
     const network = networkHost === undefined ? undefined : { host: networkHost, ...(tlsCert !== undefined && { tlsCert }), ...(tlsKey !== undefined && { tlsKey }) };
     const relay = { ...(region !== undefined && { region }), ...(group !== undefined && { group }), ...(meshUrl !== undefined && { endpoint: meshUrl }) };
     const statenet = meshPort === undefined ? undefined : { meshPort, ...(meshHost !== undefined && { meshHost }), ...(meshUrl !== undefined && { meshUrl }), ...(nodeId !== undefined && { nodeId }), ...(region !== undefined && { region }), ...(group !== undefined && { group }), ...(relays !== undefined && { relays }) };
-    return { command, databaseUrl, migrate, appRole, aggregateRole, embedding, modelCache, dataDir, host, network, port, runtimePort, devUsers: flagUsers ?? envUsers, starter, agentBrowser, seed, runtimeDir, publicOrigin, runtimeOrigin, privacy, linkedIn, secretKey, mail, mockProvider, mockAgent, model, models, effort, agentWeb, dailyBudget, userAllowance, allowanceUsers, betaOrg, betaBudget, internalOrg, internalBudget, admins, stripe, topUps, monthlyBudget, statenet, nodeId, out, relay, report, help };
+    return { command, databaseUrl, migrate, appRole, aggregateRole, embedding, modelCache, dataDir, host, network, port, runtimePort, devUsers: flagUsers ?? envUsers, starter, agentBrowser, seed, runtimeDir, publicOrigin, runtimeOrigin, linkedIn, secretKey, mail, mockProvider, mockAgent, model, models, effort, agentWeb, dailyBudget, userAllowance, betaOrg, betaBudget, internalOrg, internalBudget, admins, stripe, monthlyBudget, statenet, nodeId, out, relay, report, help };
 }

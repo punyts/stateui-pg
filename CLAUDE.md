@@ -48,4 +48,7 @@ and only adds what is missing.
   workspaceIds })`. While there are no users a schema change edits the baseline and the database is reset.
 - Generate UUIDs in code (`randomUUID()`), not in SQL. Logging goes through the reporter; never log secrets, prompts
   or provider response bodies.
-- The logo is statenet's `src/edge/http/logo.ts` (its art in the magnetic repo's `brand/`, archived in `../punyts-archive/magnetic/`, until settings become data).
+- The logo is statenet's `src/edge/http/logo.ts` (its art in the magnetic repo's `brand/`, archived in
+  `../punyts-archive/magnetic/`). The service's name, the beta's places, the amounts to buy, the server orgs' names and
+  the privacy contact are settings: the system owner's dataset `settings`, edited on Admin, Settings (statenet's
+  `src/edge/settings/Settings.ts`).

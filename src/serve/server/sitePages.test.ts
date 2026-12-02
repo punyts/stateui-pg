@@ -185,6 +185,24 @@ describe("Magnetic's own pages, edited", () => {
         expect(anonymous.status).toBe(401);
     });
 
+    it('should open Your apps on the tab the person last showed, kept in their instance, and refuse a tab that is not a key', async () => {
+        // Arrange
+        const first = (await block('/', 'page-app-data', bob))['$.data.home'];
+
+        // Act
+        const kept = await effect('/home/tab', { tab: 'usage', at: '1' }, bob);
+        const refused = await effect('/home/tab', { tab: '../x' }, bob);
+        const anonymous = await effect('/home/tab', { tab: 'usage' });
+        const again = (await block('/', 'page-app-data', bob))['$.data.home'];
+
+        // Assert
+        expect(first).toMatchObject({ tab: 'apps', tabNow: 'apps' });
+        expect(kept.status).toBe(200);
+        expect(refused.status).toBe(400);
+        expect(anonymous.status).toBe(401);
+        expect(again).toMatchObject({ tab: 'usage', tabNow: 'usage' });
+    });
+
     it("should copy each person's own editor from the seed, and list it first on their own board", async () => {
         // Act
         const made = (await (await fetch(`${magnetic.origin}/editor`, { method: 'POST', headers: { Cookie: bob, Origin: magnetic.origin } })).json()) as { id: string };

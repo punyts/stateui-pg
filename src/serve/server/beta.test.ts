@@ -28,7 +28,7 @@ describe('The beta link', () => {
     let magnetic: RunningPgEdge;
     const users: Record<string, { cookie: string; id: string }> = {};
     let link: string;
-    const LIMITS = { perUserTotal: 5, allowanceUsers: 2, betaOrg: 'beta', monthly: 500 };
+    const LIMITS = { perUserTotal: 5, betaOrg: 'beta', monthly: 500 };
     const signIn = async (user: string): Promise<{ cookie: string; id: string }> => {
         const response = await fetch(`${magnetic.origin}/signin/dev`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ user }).toString(), redirect: 'manual' });
         const cookie = (response.headers.get('set-cookie') ?? '').split(';')[0] as string;
@@ -51,9 +51,11 @@ describe('The beta link', () => {
             browser: noBrowser,
             secretKey: 'beta-test-secret-key-of-enough-length',
             admins: ['ops@example.com'],
-            serverOrgs: [{ slug: 'beta', name: 'Magnetic beta', monthlyBudget: 500 }],
+            serverOrgs: [{ slug: 'beta', kind: 'beta', monthlyBudget: 500 }],
             agent: { budgets: LIMITS }
         });
+        // the beta's places are a setting
+        await magnetic.settings.save({ ...magnetic.settings.record, places: 2 });
         for (const name of ['alice', 'bob', 'carol', 'dan', 'gina']) users[name] = await signIn(name);
         const aliceId = users['alice']?.id as string;
         await magnetic.database.query("UPDATE app_user SET email = 'ops@example.com', email_verified = true WHERE id = $1", [aliceId]);
@@ -68,7 +70,7 @@ describe('The beta link', () => {
 
     it('should make the beta org at start with its budget, invite the admin as its owner, and give the admin its link', async () => {
         // Arrange: the link the server signs
-        const code = new Beta(magnetic.database, 'beta', 2, 'beta-test-secret-key-of-enough-length').code;
+        const code = new Beta(magnetic.database, 'beta', () => 2, 'beta-test-secret-key-of-enough-length').code;
 
         // Act
         const org = await magnetic.orgs.bySlug('beta');
@@ -110,7 +112,7 @@ describe('The beta link', () => {
 
     it('should give the first people to open the link a place and the allowance, and tell those after that the beta is full', async () => {
         // Arrange
-        const budgets = new Budgets(magnetic.database, LIMITS);
+        const budgets = new Budgets(magnetic.database, { ...LIMITS, allowanceUsers: 2 });
         expect(await budgets.check(users['dan']?.id as string)).toMatch(/^The free agent use of this beta comes with a place in it\./);
 
         // Act
@@ -135,7 +137,7 @@ describe('The beta link', () => {
 
     it('should let only one of two people take the last place at once', async () => {
         // Arrange: a beta of 3 places, two taken
-        const beta = new Beta(magnetic.database, 'beta', 3, 'beta-test-secret-key-of-enough-length');
+        const beta = new Beta(magnetic.database, 'beta', () => 3, 'beta-test-secret-key-of-enough-length');
         const erin = (await magnetic.database.query<{ id: string }>("INSERT INTO app_user (id, name) VALUES (gen_random_uuid(), 'erin') RETURNING id::text AS id")).rows[0]?.id as string;
 
         // Act
@@ -150,7 +152,7 @@ describe('The beta link', () => {
 describe('Signing up in the beta', () => {
     let test: TestDatabase;
     let magnetic: RunningPgEdge;
-    const LIMITS = { perUserTotal: 5, allowanceUsers: 2, betaOrg: 'beta', monthly: 500 };
+    const LIMITS = { perUserTotal: 5, betaOrg: 'beta', monthly: 500 };
     const signIn = async (user: string): Promise<{ cookie: string; id: string }> => {
         const response = await fetch(`${magnetic.origin}/signin/dev`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ user }).toString(), redirect: 'manual' });
         const cookie = (response.headers.get('set-cookie') ?? '').split(';')[0] as string;
@@ -172,9 +174,11 @@ describe('Signing up in the beta', () => {
             browser: noBrowser,
             secretKey: 'beta-test-secret-key-of-enough-length',
             admins: ['ops@example.com'],
-            serverOrgs: [{ slug: 'beta', name: 'Magnetic beta' }],
+            serverOrgs: [{ slug: 'beta', kind: 'beta' }],
             agent: { budgets: LIMITS }
         });
+        // the beta's places are a setting
+        await magnetic.settings.save({ ...magnetic.settings.record, places: 2 });
     }, 60_000);
 
     afterAll(async () => {
@@ -202,7 +206,7 @@ describe('Signing up in the beta', () => {
 
     it('should leave people out of the beta org when they sign in, let the link put them in, and say on the sign-in page when it is full', async () => {
         // Arrange
-        const link = `/beta/${new Beta(magnetic.database, 'beta', 2, 'beta-test-secret-key-of-enough-length').code}`;
+        const link = `/beta/${new Beta(magnetic.database, 'beta', () => 2, 'beta-test-secret-key-of-enough-length').code}`;
         const bob = await signIn('bob');
         const carol = await signIn('carol');
         const dan = await signIn('dan');

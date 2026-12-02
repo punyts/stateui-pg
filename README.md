@@ -57,7 +57,9 @@ parameters or an error's message (only its SQLSTATE).
 - `stateui-pg [serve|migrate|import|reindex|feedback|aggregate|relay-certificate]`: the command line. `stateui-pg
   --help` lists every option. Its environment variables are `EDGE_*` (they were `MAGNETIC_*`), such as
   `EDGE_DATABASE_URL`, `EDGE_SECRET_KEY`, `EDGE_PUBLIC_ORIGIN`; `EDGE_MAIL_SERVICE` names the service in the emails
-  and is needed with `EDGE_MAIL_FROM`.
+  and is needed with `EDGE_MAIL_FROM`. The service's name, the beta's places, the amounts of agent use to buy, the
+  server orgs' names and the operator and privacy contact are not options: they are the system owner's dataset
+  `settings`, which admins edit on Admin, Settings (`/admin/settings`).
 - `@punyts/stateui-pg/testing`: `edgeTestDatabase()` and `roleDatabases(test)` (the hosted roles over a test schema).
 
 From the workspace root: `npm run db`, `npm run edge:build`, then `npm run edge` (dev users alice and bob, the mock

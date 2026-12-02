@@ -103,7 +103,7 @@ export function pgEdgeBackend(db: Database, options: PgEdgeBackendOptions = {}):
             const policies = new OrgPolicies(db, context.models, context.removeState);
             const domains = new OrgDomains(db, orgs, context.resolveTxt);
             const scimDirectory = new ScimDirectory(db, domains);
-            const { betaOrg, allowanceUsers } = context.budgets;
+            const { betaOrg } = context.budgets;
             return {
                 ...magneticStores(db),
                 accounts: new Accounts(db),
@@ -113,7 +113,7 @@ export function pgEdgeBackend(db: Database, options: PgEdgeBackendOptions = {}):
                 admins: new AdminList(db, context.admins),
                 admin: new Admin(db),
                 feedback: new Feedback(db),
-                ...(betaOrg !== undefined && context.secretKey !== undefined && { beta: new Beta(db, betaOrg, allowanceUsers, context.secretKey) }),
+                ...(betaOrg !== undefined && context.secretKey !== undefined && { beta: new Beta(db, betaOrg, () => context.budgets.allowanceUsers, context.secretKey) }),
                 credits: new Credits(db),
                 budgets: new Budgets(db, context.budgets),
                 chats: new Chats(db, { embed }),

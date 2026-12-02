@@ -138,8 +138,8 @@ describe("The server's own orgs", () => {
         // Arrange
         const mailer = memoryMailer();
         const serverOrgs = [
-            { slug: 'acme', name: 'acme', pages: true as const, monthlyBudget: 50 },
-            { slug: 'beta', name: 'Magnetic beta', monthlyBudget: 500 }
+            { slug: 'acme', kind: 'company' as const, pages: true as const, monthlyBudget: 50 },
+            { slug: 'beta', kind: 'beta' as const, monthlyBudget: 500 }
         ];
         const start = (): Promise<RunningPgEdge> => startPgEdge({ database: test.db, host: '127.0.0.1', port: 0, report: silent, starter: 'none', browser: noBrowser, mailer, admins: ['owner@example.com'], serverOrgs });
 

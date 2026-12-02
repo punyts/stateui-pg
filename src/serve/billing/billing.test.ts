@@ -79,8 +79,10 @@ describe('Buying agent use after the allowance', () => {
             starter: 'none',
             browser: noBrowser,
             agent: { budgets: { perUserTotal: 5, dailyPerUser: 1, monthly: 100 } },
-            payments: { stripe: { secretKey: 'sk_test_unit', webhookSecret: WEBHOOK_SECRET, fetch: fakeStripe }, topUps: [10, 25] }
+            payments: { stripe: { secretKey: 'sk_test_unit', webhookSecret: WEBHOOK_SECRET, fetch: fakeStripe } }
         });
+        // the amounts to buy are a setting
+        await magnetic.settings.save({ ...magnetic.settings.record, topUps: '10, 25' });
         const signedIn = await fetch(`${magnetic.origin}/signin/dev`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'user=alice', redirect: 'manual' });
         const cookie = (signedIn.headers.get('set-cookie') ?? '').split(';')[0] as string;
         alice = { cookie, id: (await magnetic.sessions.find(cookie.split('=')[1] as string))?.userId as string };

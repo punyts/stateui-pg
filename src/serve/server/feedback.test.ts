@@ -53,9 +53,10 @@ describe("The editor's bug button over HTTP", () => {
             devUsers: ['alice', 'bob'],
             starter: 'none',
             browser: noBrowser,
-            mailer,
-            privacy: { operator: 'Example Operator', email: 'feedback@magnetic.example' }
+            mailer
         });
+        // who runs the server is a setting
+        await magnetic.settings.save({ ...magnetic.settings.record, operator: 'Example Operator', contactEmail: 'feedback@magnetic.example' });
         alice = await signIn('alice');
         bob = await signIn('bob');
         aliceId = (await magnetic.sessions.find(alice.split('=')[1] as string))?.userId as string;

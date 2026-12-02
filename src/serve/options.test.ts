@@ -63,19 +63,6 @@ describe('parseOptions', () => {
         expect(() => parseOptions([], { EDGE_MAIL_FROM: 'hello@example.com' })).toThrow('EDGE_MAIL_SERVICE');
     });
 
-    it('should take who runs the server for the privacy page, both or neither', () => {
-        expect(parseOptions([], { EDGE_OPERATOR: 'Example Operator', EDGE_CONTACT_EMAIL: 'privacy@magnetic.example' }).privacy).toEqual({ operator: 'Example Operator', email: 'privacy@magnetic.example' });
-        expect(parseOptions([], {}).privacy).toBeUndefined();
-        expect(() => parseOptions([], { EDGE_OPERATOR: 'Example Operator' })).toThrow(UsageError);
-        expect(() => parseOptions([], { EDGE_OPERATOR: 'Example Operator', EDGE_CONTACT_EMAIL: 'not an email' })).toThrow(UsageError);
-    });
-
-    it('should take a contact email with an s in it, and refuse one with a space or no dot', () => {
-        expect(parseOptions([], { EDGE_OPERATOR: 'Example Operator', EDGE_CONTACT_EMAIL: 'support@sales.example.com' }).privacy?.email).toBe('support@sales.example.com');
-        expect(() => parseOptions([], { EDGE_OPERATOR: 'Example Operator', EDGE_CONTACT_EMAIL: 'a b@example.com' })).toThrow(UsageError);
-        expect(() => parseOptions([], { EDGE_OPERATOR: 'Example Operator', EDGE_CONTACT_EMAIL: 'someone@localhost' })).toThrow(UsageError);
-    });
-
     it('should run the agent on Haiku 5.5 at high effort with $1 a day and $100 a month by default', () => {
         expect(parseOptions([], {})).toMatchObject({ model: 'claude-haiku-5-5', models: undefined, effort: 'high', dailyBudget: 1, monthlyBudget: 100 });
     });
@@ -111,9 +98,6 @@ describe('parseOptions', () => {
     it('should take a one-time allowance per user and turn the daily budget off', () => {
         expect(parseOptions([], {})).toMatchObject({ userAllowance: undefined });
         expect(parseOptions([], { EDGE_USER_ALLOWANCE: '5', EDGE_DAILY_BUDGET: 'off' })).toMatchObject({ userAllowance: 5, dailyBudget: undefined });
-        expect(parseOptions(['--allowance-users', '100'], { EDGE_ALLOWANCE_USERS: '7' }).allowanceUsers).toBe(100);
-        expect(parseOptions([], { EDGE_ALLOWANCE_USERS: '100' }).allowanceUsers).toBe(100);
-        expect(() => parseOptions(['--allowance-users', '0'], {})).toThrow('Invalid allowance users');
         expect(parseOptions([], {}).admins).toEqual([]);
         expect(parseOptions([], { EDGE_ADMIN_EMAILS: ' Ops@Example.com, b@example.com ' }).admins).toEqual(['ops@example.com', 'b@example.com']);
         expect(() => parseOptions([], { EDGE_ADMIN_EMAILS: 'ops' })).toThrow('Invalid admin email');
@@ -151,14 +135,10 @@ describe('parseOptions', () => {
         expect(() => parseOptions(['--agent-browser', 'maybe'], {})).toThrow('Invalid agent browser');
     });
 
-    it('should take Stripe from the environment, both keys or none, and the amounts to buy', () => {
-        expect(parseOptions([], {})).toMatchObject({ stripe: undefined, topUps: undefined });
+    it('should take Stripe from the environment, both keys or none', () => {
+        expect(parseOptions([], {})).toMatchObject({ stripe: undefined });
         expect(parseOptions([], { EDGE_STRIPE_SECRET_KEY: 'sk_test_x', EDGE_STRIPE_WEBHOOK_SECRET: 'whsec_x' }).stripe).toEqual({ secretKey: 'sk_test_x', webhookSecret: 'whsec_x' });
         expect(() => parseOptions([], { EDGE_STRIPE_SECRET_KEY: 'sk_test_x' })).toThrow('go together');
-        expect(parseOptions(['--top-ups', '25, 10,25'], { EDGE_TOP_UPS: '5' }).topUps).toEqual([10, 25]);
-        expect(parseOptions([], { EDGE_TOP_UPS: '5,7.5' }).topUps).toEqual([5, 7.5]);
-        expect(() => parseOptions(['--top-ups', '0.5'], {})).toThrow('Invalid top-ups');
-        expect(() => parseOptions(['--top-ups', '10.001'], {})).toThrow('Invalid top-ups');
     });
 
     it('should run as one of several servers with a mesh port, from flags over the environment', () => {
