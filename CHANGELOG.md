@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Depends on statenet instead of stateui-mcp** (docs/design/statenet-seed.md, stage 5b). The StateUI types and
+  services it used (`createStatenetParts`, the release and instance ports, the state addresses) are
+  `@punyts/statenet/stateui` now. Covered by the existing suite.
 - **Released bodies are kept in `part_release`.** `PgReleasedBodies` implements stateui-mcp's `ReleasedBodies`: one
   row per owner, kind, part id and version with its name, hash, base and body (`json`), inserted once (`ON CONFLICT DO
   NOTHING`) under row-level security. The baseline changed: reset the database. Test:

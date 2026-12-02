@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { createTestDatabase } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
-import type { ReleasedBody } from '@punyts/stateui-mcp';
+import type { ReleasedBody } from '@punyts/statenet/stateui';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
 import { PgReleasedBodies } from './PgReleasedBodies.js';
 

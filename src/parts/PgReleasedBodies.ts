@@ -1,5 +1,5 @@
 import type { Database } from '@punyts/statenet-pg';
-import type { PartKind, ReleasedBodies, ReleasedBody, ReleasedEntry, ReleasedFilter, ReleasedRef } from '@punyts/stateui-mcp';
+import type { PartKind, ReleasedBodies, ReleasedBody, ReleasedEntry, ReleasedFilter, ReleasedRef } from '@punyts/statenet/stateui';
 
 interface EntryRow {
     readonly kind: PartKind;

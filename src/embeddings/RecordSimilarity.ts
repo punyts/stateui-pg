@@ -1,6 +1,6 @@
-import { datasetStateAddress, userStateAddress } from '@punyts/stateui-mcp';
-import type { OwnerNames } from '@punyts/stateui-mcp';
-import type { UiPartRepository } from '@punyts/stateui-mcp';
+import { datasetStateAddress, userStateAddress } from '@punyts/statenet/stateui';
+import type { OwnerNames } from '@punyts/statenet/stateui';
+import type { UiPartRepository } from '@punyts/statenet/stateui';
 import type { EmbeddingIndex } from './EmbeddingIndex.js';
 import { embeddedFields, PERSON_RECORD_SOURCE, RECORD_SOURCE } from './records.js';
 

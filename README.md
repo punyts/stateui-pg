@@ -11,7 +11,7 @@ state tables). It holds what a database-backed StateUI server keeps beside the s
   With `announceAs` each change of a part is announced to the other servers on the database (`announcePart`).
 - `listenToPartChanges(db, nodeId, onNotice, { onResync })`: the part changes other servers announce, skipping this
   server's own, listening again after the connection is lost.
-- `PgReleasedBodies(db)`: the `part_release` table, the body of every version a part released by owner, kind, id and
+- `PgReleasedBodies(db)` (the `ReleasedBodies` of `@punyts/statenet/stateui`): the `part_release` table, the body of every version a part released by owner, kind, id and
   version (`json`), kept once and never replaced; each call sees only the owner it names, so every workspace reads the
   library's.
 - `grantAggregateEmbeddings(db, role)`: the aggregate's rights on `part` and the embedding queue.

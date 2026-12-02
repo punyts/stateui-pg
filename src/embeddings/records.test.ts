@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { datasetStateAddress, NamespaceUiInstanceRepository, testPersonOf, userStateAddress } from '@punyts/stateui-mcp';
-import type { UiInstanceRepository, UiPartBodies } from '@punyts/stateui-mcp';
-import { createStatenetParts } from '@punyts/stateui-mcp';
-import type { StatenetParts } from '@punyts/stateui-mcp';
+import { datasetStateAddress, NamespaceUiInstanceRepository, testPersonOf, userStateAddress } from '@punyts/statenet/stateui';
+import type { UiInstanceRepository, UiPartBodies } from '@punyts/statenet/stateui';
+import { createStatenetParts } from '@punyts/statenet/stateui';
+import type { StatenetParts } from '@punyts/statenet/stateui';
 import { PgEpochStorage, STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
 import { createTestDatabase } from '@punyts/statenet-pg/testing';
