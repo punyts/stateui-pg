@@ -4,6 +4,7 @@ export { savePartRow, workspaceSaves } from './parts/partReadModel.js';
 export type { WorkspaceSavesOptions } from './parts/partReadModel.js';
 export { announcePart, listenToPartChanges, PART_CHANNEL } from './parts/partChanges.js';
 export type { PartChanges, PartChangesOptions, PartNotice } from './parts/partChanges.js';
+export { PgReleasedBodies } from './parts/PgReleasedBodies.js';
 export { hashEmbedder, LOCAL_MODEL, localEmbedder } from './embeddings/Embedder.js';
 export type { EmbedPurpose, Embedder } from './embeddings/Embedder.js';
 export { EmbeddingIndex, enqueueEmbedding } from './embeddings/EmbeddingIndex.js';

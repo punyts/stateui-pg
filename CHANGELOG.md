@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Released bodies are kept in `part_release`.** `PgReleasedBodies` implements stateui-mcp's `ReleasedBodies`: one
+  row per owner, kind, part id and version with its name, hash, base and body (`json`), inserted once (`ON CONFLICT DO
+  NOTHING`) under row-level security. The baseline changed: reset the database. Test:
+  `src/parts/PgReleasedBodies.test.ts`.
 - **A part's row names who last changed it.** `part.updated_by` is the actor of the newest change of the save that
   wrote the row (`NamespaceSave.changes`): a person's or agent's id, null for the node's own logic; a save without
   changes keeps it. The baseline changed: reset the database. Test: `src/parts/partChanges.test.ts` ("should keep who
