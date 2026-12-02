@@ -306,17 +306,17 @@ describe('Magnetic limits', () => {
             expect(seeded).toEqual(expect.arrayContaining(['2/component/tide-store', '2/component/northwind-ops', '3/component/component-showcase']));
             const library = await magnetic.database.transaction(async (tx) => (await tx.query<{ address: string; revision: string }>("SELECT address, revision FROM namespace_head WHERE address LIKE '4/%' AND address NOT LIKE '4/system/%' ORDER BY address COLLATE \"C\"")).rows, { workspaceIds: [LIBRARY_WORKSPACE_ID] });
             expect(library.length).toBeGreaterThan(300);
-            expect(library.map((row) => [row.address, Number(row.revision)])).toContainEqual(['4/model/universal--role--role', 1]);
+            expect(library.map((row) => [row.address, Number(row.revision)])).toContainEqual(['4/model/universal.role.role', 1]);
             // the person's own workspace is in the scope, so row security would show a copy there
             const session = await magnetic.sessions.find(cookie.split('=')[1]);
             if (session === undefined) throw new Error('Not signed in');
-            const released = await magnetic.database.transaction(async (tx) => (await tx.query<{ count: string }>("SELECT count(*) FROM part_release WHERE kind = 'models' AND name = 'universal--role--role'")).rows[0]?.count, { workspaceIds: [LIBRARY_WORKSPACE_ID] });
+            const released = await magnetic.database.transaction(async (tx) => (await tx.query<{ count: string }>("SELECT count(*) FROM part_release WHERE kind = 'models' AND name = 'universal.role.role'")).rows[0]?.count, { workspaceIds: [LIBRARY_WORKSPACE_ID] });
             expect(Number(released)).toBe(1);
             const taken = await (await magnetic.workspaces.get(session.userId)).useCases.takeLibraryPart.execute({ take: 'link', from: 'library.model.universal.role.role' });
             expect(taken.kind).toBe('taken');
-            const copied = await magnetic.database.transaction(async (tx) => (await tx.query<{ address: string }>("SELECT address FROM namespace_head WHERE address LIKE '%/model/universal--role--role' AND address NOT LIKE '4/%'")).rows, { workspaceIds: [session.userId, LIBRARY_WORKSPACE_ID, DEMO_WORKSPACE_ID, SHOWCASE_WORKSPACE_ID] });
+            const copied = await magnetic.database.transaction(async (tx) => (await tx.query<{ address: string }>("SELECT address FROM namespace_head WHERE address LIKE '%/model/universal.role.role' AND address NOT LIKE '4/%'")).rows, { workspaceIds: [session.userId, LIBRARY_WORKSPACE_ID, DEMO_WORKSPACE_ID, SHOWCASE_WORKSPACE_ID] });
             expect(copied).toHaveLength(1);
-            const linked = await (await magnetic.workspaces.get(session.userId)).parts.findByName('models', 'universal--role--role');
+            const linked = await (await magnetic.workspaces.get(session.userId)).parts.findByName('models', 'universal.role.role');
             expect(linked?.link?.version).toBeDefined();
         } finally {
             await magnetic.stop();
