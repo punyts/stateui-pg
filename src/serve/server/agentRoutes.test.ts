@@ -239,6 +239,32 @@ describe('Agent turns', () => {
         expect(back.headers.get('set-cookie')).toMatch(/^magnetic_persona=;.*Max-Age=0/);
     });
 
+    it('should make, rename and delete a persona edited by value, move this device along with it, and list each on Your apps', async () => {
+        // Arrange
+        const choose = (body: unknown, cookie = alice): Promise<Response> => fetch(`${magnetic.origin}/settings/person`, { method: 'POST', headers: { Cookie: cookie, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const made = await choose({ edit: { was: '', name: 'travel', mode: 'dark', motion: 'reduced', language: '' } });
+        const device = `${alice}; ${((await choose({ persona: 'travel' })).headers.get('set-cookie') ?? '').split(';')[0] ?? ''}`;
+
+        // Act
+        const home = await (await fetch(`${magnetic.origin}/`, { headers: { Cookie: device } })).text();
+        const taken = await choose({ edit: { was: '', name: 'travel' } });
+        const badName = await choose({ edit: { was: '', name: 'my trip' } });
+        const both = await choose({ edit: { was: '', name: 'away' }, personas: { home: {} } });
+        const renamed = await choose({ edit: { was: 'travel', name: 'away', mode: 'light', motion: '' } }, device);
+        const deleted = await choose({ edit: { was: 'away', name: '' } }, `${alice}; magnetic_persona=away`);
+
+        // Assert
+        expect(await made.json()).toMatchObject({ personas: ['travel'] });
+        expect(home).toContain('data-mode="dark" data-motion="reduced"');
+        expect(home).toContain('"personaSets":{"travel":{"id":"travel","name":"travel","note":"Appearance: Dark · Motion: Reduced","mode":"dark","motion":"reduced","language":"-"}}');
+        expect([taken.status, badName.status, both.status]).toEqual([400, 400, 400]);
+        expect(((await badName.json()) as { message: string }).message).toMatch(/starts with a letter/);
+        expect(await renamed.json()).toMatchObject({ mode: 'light', motion: 'system', persona: 'away', personas: ['away'] });
+        expect(renamed.headers.get('set-cookie')).toMatch(/^magnetic_persona=away;/);
+        expect(await deleted.json()).toMatchObject({ persona: '', personas: [] });
+        expect(deleted.headers.get('set-cookie')).toMatch(/^magnetic_persona=;.*Max-Age=0/);
+    });
+
     it("should send a page the person's settings in use on opening and after a change", async () => {
         // Arrange
         const controller = new AbortController();

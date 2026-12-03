@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Route tests for personas edited by value and for team defaults.** `agentRoutes.test.ts` ("should make, rename and
+  delete a persona edited by value…") and `src/serve/server/teamDefaults.test.ts`: `?defaults=1` runs an org app's
+  editor over the org's defaults only for someone who may edit it, a personal app ignores it, and a default the builder
+  writes reaches a member's `$.defaults` live.
 - **Settings, not preferences.** `serve` no longer passes a preference store: the edge keeps a person's
   settings in `<person>/settings` (statenet's docs/design/person-settings.md). `agentRoutes.test.ts` covers
   `/settings/person` (mode and language, a persona per device in its cookie, refused values and names) and the
