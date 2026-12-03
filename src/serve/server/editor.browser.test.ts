@@ -378,9 +378,9 @@ describe.skipIf(!installed)("The editor's inspector in a browser (Chromium throu
         }
         // The corner holds the app's name, its workspace's and the device and screen size pickers: about 546px on Windows, Linux's fonts are wider (CI)
         expect(measured['nameCorner']?.width).toBeLessThan(620);
-        // The share corner holds the view selector too, five views since Locale (docs/design/magnetic-show-views.md):
-        // about 463px on Linux's fonts (CI)
-        expect(measured['shareCorner']?.width).toBeLessThan(500);
+        // The share corner holds the Preview/Code switch (docs/design/magnetic-code-mode.md) and the view selector, five
+        // views since Locale (docs/design/magnetic-show-views.md): about 587px on Windows
+        expect(measured['shareCorner']?.width).toBeLessThan(640);
         expect(measured['chatBar']?.width).toBe(640);
     }, 60_000);
 
@@ -388,7 +388,7 @@ describe.skipIf(!installed)("The editor's inspector in a browser (Chromium throu
         // Arrange: each floating bar with its parts, left to right
         const CORNERS: [string, string[]][] = [
             ['nameCorner', ['home', 'name', 'workspace', 'size', 'frame', 'turn', 'open']],
-            ['shareCorner', ['views', 'feedback', 'prefs', 'mounts', 'share']],
+            ['shareCorner', ['codeMode', 'views', 'feedback', 'prefs', 'mounts', 'share']],
             ['chatBar', ['chat', 'view', 'input', 'budget', 'model', 'send']]
         ];
         const stage = await page.evaluate("window.magneticShell.editor.pathOf('stage')");

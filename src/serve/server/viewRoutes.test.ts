@@ -798,4 +798,107 @@ describe("The editor's view routes", () => {
         expect(anonymous.status).toBe(401);
         expect(unknown.status).toBe(405);
     });
+
+    it('should list the parts of the app for the Code pane and read one with its Expanded', async () => {
+        // Arrange and Act
+        const listed = await get('code');
+        const themeName = (listed.body['parts'] as { kind: string; name: string }[]).find((part) => part.kind === 'theme')?.name ?? '';
+        const screen = await get('code?kind=screen&name=home');
+        const theme = await get(`code?kind=theme&name=${themeName}`);
+        const missing = await get('code?kind=screen&name=nope');
+        const badKind = await get('code?kind=nope&name=x');
+
+        // Assert
+        expect(listed.status).toBe(200);
+        expect(listed.body['parts']).toEqual(expect.arrayContaining([
+            { kind: 'screen', name: 'home' },
+            { kind: 'appLogic', name: 'logic' },
+            { kind: 'model', name: 'note' }
+        ]));
+        expect(screen.body['revision']).toBe(await appAt());
+        expect(screen.body['body']['root']['children']['title']['component']).toBe('text');
+        expect(screen.body['body']['locales']).toBeUndefined();
+        expect(screen.body['expanded']['root']['component']).toBe('panel');
+        expect(theme.body['body']['@part']).toBeUndefined();
+        expect(theme.body['body']['tokens']).toBeDefined();
+        expect(missing.status).toBe(404);
+        expect(badKind.status).toBe(400);
+    });
+
+    it('should write a screen as edited through the node tool, its title too, and refuse a stale revision unless the part is as read', async () => {
+        // Arrange
+        const read = await get('code?kind=screen&name=home');
+        const body = structuredClone(read.body['body']) as Record<string, any>;
+        body['title'] = 'Start';
+        body['root']['children']['more']['_title'] = 'Much more';
+        body['root']['children']['badge'] = { component: 'badge', _text: 'New' };
+
+        // Act
+        const written = await post('code', { kind: 'screen', name: 'home', revision: read.body['revision'], body });
+        const after = await get('code?kind=screen&name=home');
+        const stale = await post('code', { kind: 'screen', name: 'home', revision: read.body['revision'], body });
+        const same = await post('code', { kind: 'screen', name: 'home', revision: after.body['revision'], body });
+        const moved = await post('code', { kind: 'screen', name: 'home', revision: read.body['revision'], base: after.body['body'], body: after.body['body'] });
+
+        // Assert
+        expect(written.status).toBe(200);
+        expect(written.body['appRevision']).toBe(after.body['revision']);
+        expect(after.body['body']['title']).toBe('Start');
+        expect(after.body['body']['root']['children']['more']['_title']).toBe('Much more');
+        expect(Object.keys(after.body['body']['root']['children'])).toEqual(['title', 'more', 'badge']);
+        expect(stale.status).toBe(409);
+        expect(same.body['unchanged']).toBe(true);
+        expect(moved.status).toBe(200);
+        expect(moved.body['unchanged']).toBe(true);
+        expect(reported.some((line) => line.includes('Much more'))).toBe(false);
+    });
+
+    it('should answer the problems of a refused write at their paths in the part, and write nothing', async () => {
+        // Arrange
+        const read = await get('code?kind=screen&name=home');
+        const body = structuredClone(read.body['body']) as Record<string, any>;
+        body['root']['children']['title']['component'] = 'noSuchComponent';
+
+        // Act
+        const refused = await post('code', { kind: 'screen', name: 'home', revision: read.body['revision'], body });
+        const extra = await post('code', { kind: 'screen', name: 'home', revision: read.body['revision'], body: { ...read.body['body'], nope: 1 } });
+        const after = await get('code?kind=screen&name=home');
+
+        // Assert
+        expect(refused.status).toBe(400);
+        expect(refused.body['errors'].some((problem: { path: string }) => problem.path.startsWith('$.root.children.title'))).toBe(true);
+        expect(extra.status).toBe(400);
+        expect(extra.body['errors']).toEqual([expect.objectContaining({ path: '$.nope' })]);
+        expect(after.body['revision']).toBe(read.body['revision']);
+    });
+
+    it("should write the app's logic by unit, a theme by token and a model by field", async () => {
+        // Arrange
+        const listed = await get('code');
+        const themeName = (listed.body['parts'] as { kind: string; name: string }[]).find((part) => part.kind === 'theme')?.name ?? '';
+        const logic = await get('code?kind=appLogic&name=logic');
+        const theme = await get(`code?kind=theme&name=${themeName}`);
+        const model = await get('code?kind=model&name=note');
+        const logicBody = structuredClone(logic.body['body']) as Record<string, any>;
+        const rule = { when: { path: '$.data.notes.{id}.title' }, do: [{ command: 'set', target: '$.data.notes.{id}.done', value: true }] };
+        logicBody['rules'] = { ...(logicBody['rules'] ?? {}), codeMark: rule };
+        const themeBody = structuredClone(theme.body['body']) as Record<string, any>;
+        themeBody['tokens']['radius']['md'] = '3px';
+        const modelBody = structuredClone(model.body['body']) as Record<string, any>;
+        modelBody['fields']['due'] = { type: 'date' };
+
+        // Act
+        const logicWritten = await post('code', { kind: 'appLogic', name: 'logic', revision: logic.body['revision'], body: logicBody });
+        const themeWritten = await post('code', { kind: 'theme', name: themeName, revision: theme.body['revision'], body: themeBody });
+        const modelWritten = await post('code', { kind: 'model', name: 'note', revision: model.body['revision'], body: modelBody });
+
+        // Assert
+        expect(logicWritten.status).toBe(200);
+        expect((await get('code?kind=appLogic&name=logic')).body['body']['rules']['codeMark']).toEqual(rule);
+        expect(themeWritten.status).toBe(200);
+        expect(themeWritten.body['revision']).toBe(theme.body['revision'] + 1);
+        expect((await get(`code?kind=theme&name=${themeName}`)).body['body']['tokens']['radius']['md']).toBe('3px');
+        expect(modelWritten.status).toBe(200);
+        expect((await get('code?kind=model&name=note')).body['body']['fields']['due']).toEqual({ type: 'date' });
+    });
 });

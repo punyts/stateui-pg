@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Route tests for the Code pane.** `src/serve/server/viewRoutes.test.ts`: the parts listed and one read with its
+  Expanded; a screen written as edited (its title too, keys kept in order) and a stale revision refused; a refused
+  write's problems at their paths with nothing written; the app's logic, a theme and a model written.
 - **Route tests for the agent's workspaces.** `agent.test.ts`: a builder works in an org that keeps apps in the org,
   a member is refused, a role taken away ends it at the next call, and a `NodeClient` keeps its choice across starts.
 - **Route tests for branch shares and concurrent mounts.** `src/serve/server/mounts.test.ts`: two mounts asked for
