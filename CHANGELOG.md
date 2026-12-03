@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Route tests for the agent's workspaces.** `agent.test.ts`: a builder works in an org that keeps apps in the org,
+  a member is refused, a role taken away ends it at the next call, and a `NodeClient` keeps its choice across starts.
 - **Route tests for branch shares and concurrent mounts.** `src/serve/server/mounts.test.ts`: two mounts asked for
   at the same moment are both kept; `/edit/<id>/branches` shares a branch with a person of the org, lists it and
   revokes it, and refuses someone outside the org, a path that is no branch and a missing right.

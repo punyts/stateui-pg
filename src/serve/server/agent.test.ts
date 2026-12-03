@@ -41,7 +41,7 @@ describe('An agent signed in as a person', () => {
 
     beforeAll(async () => {
         test = await edgeTestDatabase();
-        magnetic = await startPgEdge({ database: test.db, host: '127.0.0.1', port: 0, report: { info: () => undefined }, devUsers: ['alice', 'bob'], starter: 'none', browser: noBrowser, secretKey: 'agent-test-secret-key-of-enough-length' });
+        magnetic = await startPgEdge({ database: test.db, host: '127.0.0.1', port: 0, report: { info: () => undefined }, devUsers: ['alice', 'bob', 'carol', 'dave', 'erin'], starter: 'none', browser: noBrowser, secretKey: 'agent-test-secret-key-of-enough-length' });
     }, 60_000);
 
     afterAll(async () => {
@@ -71,8 +71,8 @@ describe('An agent signed in as a person', () => {
         return (await answer.json()) as Tokens;
     };
 
-    const call = async (tokens: Tokens, name: string, args: Record<string, unknown>): Promise<{ status: number; outcome: { isError: boolean; body: Record<string, unknown> } }> => {
-        const answer = await fetch(`${magnetic.origin}/agent/call`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, arguments: args }) });
+    const call = async (tokens: Tokens, name: string, args: Record<string, unknown>, workspace?: string): Promise<{ status: number; outcome: { isError: boolean; body: Record<string, unknown> } }> => {
+        const answer = await fetch(`${magnetic.origin}/agent/call`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, arguments: args, ...(workspace !== undefined && { workspace }) }) });
         return { status: answer.status, outcome: (await answer.json()) as { isError: boolean; body: Record<string, unknown> } };
     };
 
@@ -191,6 +191,49 @@ describe('An agent signed in as a person', () => {
         expect(refreshed.status).toBe(400);
     });
 
+    it('should work in the org where the person builds, list their workspaces, and refuse a member and a role taken away', async () => {
+        // Arrange: carol's org keeps apps in the org; dave builds in it, erin is a member
+        const carol = await signIn('carol');
+        const carolId = (await magnetic.sessions.find(carol.split('=')[1]))?.userId as string;
+        const dave = await signIn('dave');
+        const daveId = (await magnetic.sessions.find(dave.split('=')[1]))?.userId as string;
+        const erin = await signIn('erin');
+        const erinId = (await magnetic.sessions.find(erin.split('=')[1]))?.userId as string;
+        const org = await magnetic.orgs.create(carolId, { name: 'Agent Co', slug: 'agent-co' });
+        await magnetic.policies.set(carolId, org.id, { personalWorkspaces: false });
+        await magnetic.database.query("INSERT INTO org_member (org_id, user_id, role) VALUES ($1, $2, 'builder'), ($1, $3, 'member')", [org.id, daveId, erinId]);
+        const made = await fetch(`${magnetic.origin}/orgs/${org.id}/apps`, { method: 'POST', headers: { Cookie: carol, Origin: magnetic.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Shared board' }) });
+        const orgAppId = ((await made.json()) as { id: string }).id;
+        const daveAgent = await agentFor(dave);
+        const erinAgent = await agentFor(erin);
+
+        // Act
+        const tools = (await (await fetch(`${magnetic.origin}/agent/tools`, { headers: { Authorization: `Bearer ${daveAgent.access_token}` } })).json()) as { tools: Array<{ name: string }> };
+        const places = await call(daveAgent, 'ui_workspace', {});
+        const listed = await call(daveAgent, 'ui_list', { kind: 'apps' });
+        const chosen = await call(daveAgent, 'ui_workspace', { workspace: 'agent-co' });
+        const own = await call(daveAgent, 'ui_workspace', { workspace: 'own' });
+        const erinTools = await fetch(`${magnetic.origin}/agent/tools`, { headers: { Authorization: `Bearer ${erinAgent.access_token}` } });
+        const erinPlaces = await call(erinAgent, 'ui_workspace', {});
+        const erinListed = await call(erinAgent, 'ui_list', { kind: 'apps' }, org.workspaceId);
+        await magnetic.database.query("UPDATE org_member SET role = 'member' WHERE org_id = $1 AND user_id = $2", [org.id, daveId]);
+        const demoted = await call(daveAgent, 'ui_list', { kind: 'apps' }, org.workspaceId);
+
+        // Assert
+        expect(tools.tools.map((tool) => tool.name)).toContain('ui_workspace');
+        expect(places.outcome.body['current']).toMatchObject({ id: org.workspaceId, kind: 'org', slug: 'agent-co', role: 'builder' });
+        expect(places.outcome.body['workspaces']).toHaveLength(1);
+        expect(listed.outcome.isError).toBe(false);
+        expect(listed.outcome.body['count']).toBe(1);
+        expect(orgAppId).toMatch(/^[0-9a-f-]{36}$/);
+        expect(chosen.outcome.body['workspace']).toMatchObject({ id: org.workspaceId });
+        expect(own.outcome.isError).toBe(true);
+        expect(erinTools.status).toBe(403);
+        expect(erinPlaces.outcome.body['workspaces']).toEqual([]);
+        expect(erinListed.status).toBe(403);
+        expect(demoted.status).toBe(403);
+    });
+
     it('should let a standalone stateui-mcp sign in as the person in their browser and change their app', async () => {
         // Arrange: alice is signed in in her browser, which allows what the agent asks
         const cookie = await signIn('alice');
@@ -210,12 +253,18 @@ describe('An agent signed in as a person', () => {
             // Act
             await agent.signIn();
             const tools = await agent.tools();
+            const chosen = await agent.call('ui_workspace', { workspace: 'own' });
             const written = await agent.call('ui_screen_create', { app: 'tasks', name: 'done', title: 'Done by the agent', expectedRevision: 1, root: { component: 'panel' } });
+            const again = new NodeClient({ url: magnetic.origin, dataDir, report: { info: () => undefined }, openBrowser: browser, signInMs: 10_000 });
+            await again.ready();
 
             // Assert
-            expect(tools.tools.length).toBeGreaterThan(20);
-            expect(written.isError).toBe(false);
             const aliceId = ((await magnetic.sessions.find(cookie.split('=')[1])) as { userId: string }).userId;
+            expect(tools.tools.length).toBeGreaterThan(20);
+            expect(chosen.isError).toBe(false);
+            expect(agent.workspace).toBe(aliceId);
+            expect(again.workspace).toBe(aliceId);
+            expect(written.isError).toBe(false);
             expect(JSON.stringify(await (await magnetic.workspaces.get(aliceId)).useCases.listParts?.execute({ kind: 'screens', app: 'tasks' }))).toContain('Done by the agent');
         } finally {
             await rm(dataDir, { recursive: true, force: true });
