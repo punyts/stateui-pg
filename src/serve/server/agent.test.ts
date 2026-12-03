@@ -104,7 +104,7 @@ describe('An agent signed in as a person', () => {
         // Assert
         expect(page).toContain('Allow, as alice');
         expect(page).toContain('stateui-mcp');
-        expect(page).toContain('/agent/allow/{id}');
+        expect(page).toContain(`"peopleGo":"/agent/allow/${id}"`);
         expect(allowed.status).toBe(303);
         const back = new URL(allowed.headers.get('location') as string);
         expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
