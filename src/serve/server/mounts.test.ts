@@ -35,6 +35,11 @@ interface Mounts {
     readonly max: number;
 }
 
+interface Branches {
+    readonly people: Array<{ id: string; name: string }>;
+    readonly branches: Array<{ id: string; person: string; personName: string; path: string; write: boolean }>;
+}
+
 /** The editor's Mounts sheet over HTTP (docs/design/instance-layers-and-history.md, "Mounts") */
 describe('Mounts over HTTP', () => {
     let database: TestDatabase;
@@ -129,5 +134,46 @@ describe('Mounts over HTTP', () => {
         // Assert
         expect(listed.layers.find((layer) => layer.id === key)).toEqual(expect.objectContaining({ ended: true, write: false }));
         expect(stranger.status).toBe(404);
+    });
+
+    it('should keep both of two mounts asked for at the same moment', async () => {
+        // Arrange
+        const [first, second] = [await share('$.screens.one', ['read']), await share('$.screens.two', ['read'])];
+
+        // Act
+        const answers = await Promise.all([send(`/edit/${appId}/mounts`, alice, 'POST', { grant: first }), send(`/edit/${appId}/mounts`, alice, 'POST', { grant: second })]);
+        const listed = await mounts();
+
+        // Assert
+        expect(answers.map((answer) => answer.status)).toEqual([201, 201]);
+        expect(listed.layers.filter((layer) => layer.kind === 'mount').map((layer) => layer.path)).toEqual(expect.arrayContaining(['$.screens.one', '$.screens.two']));
+    });
+
+    it('should share a branch of the person’s own state with a person of the org, list it and revoke it', async () => {
+        // Act
+        const shared = await send(`/edit/${appId}/branches`, alice, 'POST', { person: bobId, path: '$.screens.home', right: 'write' });
+        const listed = (await shared.json()) as Branches;
+        const id = listed.branches[0]?.id as string;
+        const revoked = (await (await send(`/edit/${appId}/branches/${id}/revoke`, alice, 'POST')).json()) as Branches;
+
+        // Assert
+        expect(shared.status).toBe(201);
+        expect(listed.people).toEqual([{ id: bobId, name: 'bob' }]);
+        expect(listed.branches).toEqual([{ id, person: bobId, personName: 'bob', path: '$.screens.home', write: true }]);
+        expect(revoked.branches).toEqual([]);
+    });
+
+    it('should refuse a branch share with someone outside the org, at a path that is no branch, or with no right', async () => {
+        // Arrange
+        const body = { person: bobId, path: '$.screens.home', right: 'read' };
+
+        // Act
+        const stranger = await send(`/edit/${appId}/branches`, alice, 'POST', { ...body, person: 'not-a-person' });
+        const notBranch = await send(`/edit/${appId}/branches`, alice, 'POST', { ...body, path: '$.data.items' });
+        const noRight = await send(`/edit/${appId}/branches`, alice, 'POST', { ...body, right: 'all' });
+        const unknown = await send(`/edit/${appId}/branches/00000000-0000-4000-8000-000000000000/revoke`, alice, 'POST');
+
+        // Assert
+        expect([stranger.status, notBranch.status, noRight.status, unknown.status]).toEqual([400, 400, 400, 404]);
     });
 });

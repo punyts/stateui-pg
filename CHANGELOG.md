@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Route tests for branch shares and concurrent mounts.** `src/serve/server/mounts.test.ts`: two mounts asked for
+  at the same moment are both kept; `/edit/<id>/branches` shares a branch with a person of the org, lists it and
+  revokes it, and refuses someone outside the org, a path that is no branch and a missing right.
 - **Route tests for mounts.** `src/serve/server/mounts.test.ts`: `GET /edit/<id>/mounts` lists the layers lowest
   first and a branch shared with the person, `POST` mounts it on top (a second time refused), `/order` moves the
   person's state over it, `/<key>/remove` takes it off, and a revoked share shows as ended. `editor.browser.test.ts`
