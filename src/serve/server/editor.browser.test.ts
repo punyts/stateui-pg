@@ -388,7 +388,7 @@ describe.skipIf(!installed)("The editor's inspector in a browser (Chromium throu
         // Arrange: each floating bar with its parts, left to right
         const CORNERS: [string, string[]][] = [
             ['nameCorner', ['home', 'name', 'workspace', 'size', 'frame', 'turn', 'open']],
-            ['shareCorner', ['views', 'feedback', 'prefs', 'share']],
+            ['shareCorner', ['views', 'feedback', 'prefs', 'mounts', 'share']],
             ['chatBar', ['chat', 'view', 'input', 'budget', 'model', 'send']]
         ];
         const stage = await page.evaluate("window.magneticShell.editor.pathOf('stage')");

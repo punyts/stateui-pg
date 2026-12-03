@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Route tests for mounts.** `src/serve/server/mounts.test.ts`: `GET /edit/<id>/mounts` lists the layers lowest
+  first and a branch shared with the person, `POST` mounts it on top (a second time refused), `/order` moves the
+  person's state over it, `/<key>/remove` takes it off, and a revoked share shows as ended. `editor.browser.test.ts`
+  measures the layers button in the Share corner.
 - **Route tests for personas edited by value and for team defaults.** `agentRoutes.test.ts` ("should make, rename and
   delete a persona edited by value…") and `src/serve/server/teamDefaults.test.ts`: `?defaults=1` runs an org app's
   editor over the org's defaults only for someone who may edit it, a personal app ignores it, and a default the builder
