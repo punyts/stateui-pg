@@ -69,6 +69,7 @@ describe.skipIf(!installed)("The agent's shared browser (Chromium through Playwr
 
         // Assert
         expect(preview.body['rendered']).toBe(true);
+        expect(preview.body['url']).toBe(`https://magnetic.example/apps/${appId}`);
         expect(shot.images).toHaveLength(1);
     }, 60_000);
 
