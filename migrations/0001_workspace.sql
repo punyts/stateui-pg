@@ -11,7 +11,7 @@
 -- updated_by is who made the newest change of the part (a person or agent id, never a name), null for the node's own logic
 CREATE TABLE part (
     workspace_id uuid NOT NULL,
-    kind text NOT NULL CHECK (kind IN ('apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns')),
+    kind text NOT NULL CHECK (kind IN ('apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns', 'bundles')),
     id uuid NOT NULL,
     name text NOT NULL,
     revision integer NOT NULL CHECK (revision >= 1),
@@ -29,7 +29,7 @@ CREATE TABLE part (
 -- content without @version; base is the release a derived version merged from
 CREATE TABLE part_release (
     workspace_id uuid NOT NULL,
-    kind text NOT NULL CHECK (kind IN ('apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns')),
+    kind text NOT NULL CHECK (kind IN ('apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns', 'bundles')),
     id uuid NOT NULL,
     version text NOT NULL,
     name text NOT NULL,

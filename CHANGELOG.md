@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Bundles in the part tables.** The baseline `0001_workspace.sql` adds `bundles` to the `kind` checks of `part`
+  and `part_release` (reset the database); the read model takes the kind. Covered by the database tests.
 - **`serve` left for the magnetic package.** Breaking: `@punyts/stateui-pg/serve`, `/testing`, the `stateui-pg` bin,
   `test:browser` and the dependencies on stateui-mcp, stateui-components and state-sync are gone; the composer, the
   CLI and the route tests are `@punyts/magnetic`. The index exports search: `Search`, `EMBEDDING_SOURCES`,
