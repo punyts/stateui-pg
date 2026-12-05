@@ -82,7 +82,7 @@ describe("The editor's view routes", () => {
         tools = magnetic.toolsOf(await magnetic.workspaces.get(aliceId));
         await tool(tools, 'ui_model_write', { model: 'note', operations: [{ op: 'set', field: 'title', type: 'string', required: true }, { op: 'set', field: 'done', type: 'boolean' }] });
         await tool(tools, 'ui_data_write', { dataset: 'notes', model: 'note', operations: [{ op: 'set', path: 'n1', value: { title: 'First', done: false } }] });
-        await tool(tools, 'ui_theme_create', { name: 'calm', preset: 'clean' });
+        await tool(tools, 'ui_theme_create', { name: 'calm', preset: 'zinc' });
         const created = await tool(tools, 'ui_app_create', {
             name: 'notes',
             themes: ['calm'],
@@ -329,7 +329,7 @@ describe("The editor's view routes", () => {
         const worded = await post('theme', { action: 'clone', theme: 'calm', to: 'calm-notes', revision: String(start) });
         const stale = await post('theme', { action: 'clone', theme: 'calm', to: 'calm-notes', revision: start - 1 });
         const cloned = await post('theme', { action: 'clone', theme: 'calm', to: 'calm-notes', revision: start });
-        const made = await post('theme', { action: 'create', theme: 'bold', preset: 'playful', revision: cloned.body['appRevision'] });
+        const made = await post('theme', { action: 'create', theme: 'bold', preset: 'material', revision: cloned.body['appRevision'] });
         const again = await post('theme', { action: 'default', theme: 'bold', revision: cloned.body['appRevision'] });
         const chosen = await post('theme', { action: 'default', theme: 'bold', revision: made.body['appRevision'] });
         const themes = (await get('theme')).body['themes'] as { name: string; isDefault: boolean }[];
@@ -354,7 +354,7 @@ describe("The editor's view routes", () => {
         const start = await appAt();
 
         // Act
-        const made = await post('theme', { action: 'create', theme: 'calm', preset: 'moody', revision: start });
+        const made = await post('theme', { action: 'create', theme: 'calm', preset: 'nord', revision: start });
         const cloned = await post('theme', { action: 'clone', theme: 'calm-notes', to: 'calm', revision: start });
 
         // Assert: nothing is written, so the app stays at its revision

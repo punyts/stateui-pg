@@ -3,7 +3,7 @@ import { APP_PAGE_CSP } from '@punyts/statenet/stateui';
 import type { PreviewBrowser } from '@punyts/statenet/stateui';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { DEMO_WORKSPACE_ID, LIBRARY_WORKSPACE_ID, SHOWCASE_WORKSPACE_ID } from '@punyts/statenet/edge';
+import { DEMO_WORKSPACE_ID, LIBRARY_WORKSPACE_ID, SHOWCASE_WORKSPACE_ID, THEMES_WORKSPACE_ID } from '@punyts/statenet/edge';
 import { homeOf } from '@punyts/statenet/edge/testing';
 import type { Database } from '@punyts/statenet-pg';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
@@ -291,7 +291,7 @@ describe('Magnetic limits', () => {
     });
 
     // A start installs every seed owner, the library's thousand namespaces among them
-    it('should install the seed owners, the library with its released bodies, give a new workspace the showcase and the demo apps as its starters, and let it link a library part', async () => {
+    it('should install the seed owners, the library with its released bodies, give a new workspace the showcase and the demo apps as its starters, and let it link a library part and a theme org theme', async () => {
         // Arrange
         const magnetic = await start({ starter: 'showcase' });
         try {
@@ -318,6 +318,10 @@ describe('Magnetic limits', () => {
             expect(copied).toHaveLength(1);
             const linked = await (await magnetic.workspaces.get(session.userId)).parts.findByName('models', 'universal.role.role');
             expect(linked?.link?.version).toBeDefined();
+            const themes = await magnetic.database.transaction(async (tx) => (await tx.query<{ address: string }>("SELECT address FROM namespace_head WHERE address LIKE '5/theme/%'")).rows.map((row) => row.address), { workspaceIds: [THEMES_WORKSPACE_ID] });
+            expect(themes).toHaveLength(23);
+            const theme = await (await magnetic.workspaces.get(session.userId)).useCases.takeLibraryPart.execute({ take: 'link', from: 'themes.theme.universal.platform.fluent@^1.0.0' });
+            expect(theme.kind).toBe('taken');
         } finally {
             await magnetic.stop();
         }

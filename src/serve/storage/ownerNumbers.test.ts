@@ -3,7 +3,7 @@ import { RESERVED_OWNERS, SEED_OWNERS } from '@punyts/statenet';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { Accounts } from '@punyts/statenet-pg/edge';
-import { DEMO_WORKSPACE_ID, LIBRARY_WORKSPACE_ID, PAGES_WORKSPACE_ID, SHOWCASE_WORKSPACE_ID, SYSTEM_USER_ID } from '@punyts/statenet/edge';
+import { DEMO_WORKSPACE_ID, LIBRARY_WORKSPACE_ID, PAGES_WORKSPACE_ID, SHOWCASE_WORKSPACE_ID, SYSTEM_USER_ID, THEMES_WORKSPACE_ID } from '@punyts/statenet/edge';
 import { edgeTestDatabase } from '../testing/testDb.js';
 
 let test: TestDatabase;
@@ -58,6 +58,7 @@ describe('owner numbers', () => {
             [Number(SEED_OWNERS.demo), DEMO_WORKSPACE_ID],
             [Number(SEED_OWNERS.showcase), SHOWCASE_WORKSPACE_ID],
             [Number(SEED_OWNERS.library), LIBRARY_WORKSPACE_ID],
+            [Number(SEED_OWNERS.themes), THEMES_WORKSPACE_ID],
             [100, PAGES_WORKSPACE_ID]
         ]);
     });

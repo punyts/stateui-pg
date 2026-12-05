@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **The view routes create themes from the theme org.** `viewRoutes.test.ts` makes themes from `zinc`, `material` and
+  `nord`, the theme org's (docs/design/shared-themes.md).
 - **Part notices and workspace locks stay in their schema.** The part channel is named per schema
   (`schemaChannel`) and `lockKey` uses `schemaLock`, so servers in other schemas of the database neither hear these
   notices nor wait on these locks. Fix: `partChanges.test.ts` heard other test files' notices, and the server tests
