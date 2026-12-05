@@ -34,3 +34,14 @@ CREATE INDEX embedding_job_source ON embedding_job (workspace_id, source_kind, s
 ALTER TABLE embedding ENABLE ROW LEVEL SECURITY;
 ALTER TABLE embedding FORCE ROW LEVEL SECURITY;
 CREATE POLICY workspace_rows ON embedding USING (workspace_id = ANY (app_workspace_ids())) WITH CHECK (workspace_id = ANY (app_workspace_ids()));
+
+-- Vectors known before any workspace has the text: those a seed ships for its parts (`<owner>.embeddings.json`,
+-- loaded by `magnetic migrate`). The worker copies a known vector of its model and text hash instead of embedding the
+-- text again. It holds public seed text only, so it has no row-level security
+CREATE TABLE known_embedding (
+    model text NOT NULL,
+    source_hash text NOT NULL,
+    embedding vector NOT NULL,
+    PRIMARY KEY (model, source_hash),
+    CHECK (vector_dims(embedding) > 0)
+);

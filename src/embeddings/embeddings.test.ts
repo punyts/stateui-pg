@@ -8,6 +8,7 @@ import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { workspaceSaves } from '../parts/partReadModel.js';
 import { hashEmbedder } from './Embedder.js';
 import { EmbeddingIndex } from './EmbeddingIndex.js';
+import { exportKnownEmbeddings, loadKnownEmbeddings } from './knownEmbeddings.js';
 import { PART_SOURCE, partSearchText, partSource } from './partText.js';
 
 const ALICE = 'a0000000-0000-4000-8000-000000000001';
@@ -127,5 +128,41 @@ describe('EmbeddingIndex', () => {
         expect(hits.map((hit) => hit.sourceId)).not.toContain('apps/other-model');
         expect(pgIndex).toBe(1);
         expect(after).toBe(before);
+    });
+});
+
+describe('known embeddings', () => {
+    it('should copy the vector a seed shipped for the same text and model, without embedding it again', async () => {
+        // Arrange
+        const embedded: string[] = [];
+        const hash = hashEmbedder(256);
+        const counting = new EmbeddingIndex(test.db, { ...hash, embed: async (texts, purpose) => (embedded.push(...texts), hash.embed(texts, purpose)) }, { [PART_SOURCE]: partSource });
+        await index.drain();
+        const file = await exportKnownEmbeddings(test.db, 'hash-256', 256, [ALICE, BOB]);
+        const vectorsOf = async (): Promise<string[]> =>
+            (
+                await test.db.transaction(async (tx) => (await tx.query<{ v: string }>("SELECT embedding::text AS v FROM embedding WHERE model = 'hash-256' ORDER BY workspace_id, source_id")).rows, {
+                    workspaceIds: [ALICE, BOB]
+                })
+            ).map((row) => row.v);
+        const before = await vectorsOf();
+
+        // Act
+        const loaded = await loadKnownEmbeddings(test.db, JSON.parse(JSON.stringify(file)) as typeof file);
+        await test.db.transaction(
+            async (tx) => {
+                await tx.query("INSERT INTO embedding_job (workspace_id, source_kind, source_id) SELECT workspace_id, source_kind, source_id FROM embedding WHERE model = 'hash-256'");
+                await tx.query("DELETE FROM embedding WHERE model = 'hash-256'");
+            },
+            { workspaceIds: [ALICE, BOB] }
+        );
+        await counting.drain();
+        const after = await vectorsOf();
+
+        // Assert
+        expect(loaded).toBeGreaterThan(0);
+        expect(embedded).toEqual([]);
+        expect(after.length).toBe(before.length);
+        expect(after.map((v) => (JSON.parse(v) as number[]).map((x) => x.toFixed(5)))).toEqual(before.map((v) => (JSON.parse(v) as number[]).map((x) => x.toFixed(5))));
     });
 });

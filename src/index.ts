@@ -19,3 +19,5 @@ export { PgDatasetSettings, PgWorkspaceApps, STATEUI_APP_TABLES, STATEUI_WORKSPA
 export { chatSource, EMBEDDING_SOURCES, Search } from './search/Search.js';
 export type { FoundApp } from './search/Search.js';
 export { SIMILAR_PROCEDURE, similarProcedure, similarRequestOf, similarTool } from './search/similar.js';
+export { exportKnownEmbeddings, loadKnownEmbeddings } from './embeddings/knownEmbeddings.js';
+export type { KnownEmbeddingsFile } from './embeddings/knownEmbeddings.js';

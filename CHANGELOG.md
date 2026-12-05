@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Known vectors.** The baseline `0002_embeddings.sql` adds `known_embedding (model, source_hash, embedding)`
+  (reset the database). `EmbeddingIndex`'s worker copies a known vector of its model and the text's hash instead of
+  embedding the text; `loadKnownEmbeddings` and `exportKnownEmbeddings` read and write a seed's
+  `KnownEmbeddingsFile`. Covered by `embeddings.test.ts` ("should copy the vector a seed shipped…").
 - **Bundles in the part tables.** The baseline `0001_workspace.sql` adds `bundles` to the `kind` checks of `part`
   and `part_release` (reset the database); the read model takes the kind. Covered by the database tests.
 - **`serve` left for the magnetic package.** Breaking: `@punyts/stateui-pg/serve`, `/testing`, the `stateui-pg` bin,

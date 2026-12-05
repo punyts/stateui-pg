@@ -51,11 +51,14 @@ export async function enqueueEmbedding(tx: Queryable, job: EmbeddingJob): Promis
 const MAX_ATTEMPTS = 5;
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('base64url');
 const literal = (vector: readonly number[]): string => `[${vector.join(',')}]`;
+/** A vector the embedder made, as SQL takes it; `undefined` when it is missing or of the wrong size */
+const literalOf = (vector: readonly number[] | undefined, dimensions: number): string | undefined => (vector === undefined || vector.length !== dimensions ? undefined : literal(vector));
 
 /**
  * The vectors of a server's searchable sources (`embedding`) and the worker that makes them from the queue
  * (`embedding_job`). A write never waits for its embedding: it adds a job, and `work` takes jobs with SKIP LOCKED,
- * reads each source's text as it is now (dropping the job when nothing changed), embeds in batches, and stores the
+ * reads each source's text as it is now (dropping the job when nothing changed), copies a vector a seed shipped for the
+ * same text and model (`known_embedding`), embeds the rest in batches, and stores the
  * vectors under the embedder's model. A search embeds the query with the same model and compares only that model's
  * vectors, in the workspaces given, through the model's own index
  */
@@ -213,32 +216,44 @@ export class EmbeddingIndex {
                 await this.retry(job, error);
             }
         }
-        if (pending.length > 0) {
-            let vectors: number[][];
+        if (pending.length === 0) return jobs.length;
+        // A text a seed shipped a vector for is not embedded again (known_embedding)
+        const known = new Map(
+            (
+                await this.db.query<{ source_hash: string; embedding: string }>('SELECT source_hash, embedding::text AS embedding FROM known_embedding WHERE model = $1 AND source_hash = ANY($2::text[])', [
+                    this.embedder.model,
+                    pending.map((entry) => entry.hash)
+                ])
+            ).rows.map((row) => [row.source_hash, row.embedding])
+        );
+        const unknown = pending.filter((entry) => !known.has(entry.hash));
+        let vectors: number[][] = [];
+        if (unknown.length > 0) {
             try {
                 vectors = await this.embedder.embed(
-                    pending.map((entry) => entry.text),
+                    unknown.map((entry) => entry.text),
                     'document'
                 );
             } catch (error) {
-                for (const entry of pending) await this.retry(entry.job, error);
-                return jobs.length;
+                for (const entry of unknown) await this.retry(entry.job, error);
+                vectors = [];
             }
-            for (const [index, entry] of pending.entries()) {
-                const vector = vectors[index];
-                if (vector === undefined || vector.length !== this.embedder.dimensions) continue;
-                await this.db.transaction(
-                    async (tx) => {
-                        await tx.query(
-                            `INSERT INTO embedding (workspace_id, source_kind, source_id, field, owner, model, embedding, source_hash, updated_at)
-                             VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8, now())
-                             ON CONFLICT (workspace_id, source_kind, source_id, field, model) DO UPDATE SET owner = EXCLUDED.owner, embedding = EXCLUDED.embedding, source_hash = EXCLUDED.source_hash, updated_at = now()`,
-                            [entry.job.workspace_id, entry.job.source_kind, entry.job.source_id, entry.job.field, entry.owner, this.embedder.model, literal(vector), entry.hash]
-                        );
-                    },
-                    { workspaceIds: [entry.job.workspace_id] }
-                );
-            }
+        }
+        const made = new Map(unknown.map((entry, index) => [entry, vectors[index]]));
+        for (const entry of pending) {
+            const vector = known.get(entry.hash) ?? (made.has(entry) ? literalOf(made.get(entry), this.embedder.dimensions) : undefined);
+            if (vector === undefined) continue;
+            await this.db.transaction(
+                async (tx) => {
+                    await tx.query(
+                        `INSERT INTO embedding (workspace_id, source_kind, source_id, field, owner, model, embedding, source_hash, updated_at)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8, now())
+                         ON CONFLICT (workspace_id, source_kind, source_id, field, model) DO UPDATE SET owner = EXCLUDED.owner, embedding = EXCLUDED.embedding, source_hash = EXCLUDED.source_hash, updated_at = now()`,
+                        [entry.job.workspace_id, entry.job.source_kind, entry.job.source_id, entry.job.field, entry.owner, this.embedder.model, vector, entry.hash]
+                    );
+                },
+                { workspaceIds: [entry.job.workspace_id] }
+            );
         }
         return jobs.length;
     }
