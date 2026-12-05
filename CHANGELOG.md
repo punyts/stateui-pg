@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **`serve` left for the magnetic package.** Breaking: `@punyts/stateui-pg/serve`, `/testing`, the `stateui-pg` bin,
+  `test:browser` and the dependencies on stateui-mcp, stateui-components and state-sync are gone; the composer, the
+  CLI and the route tests are `@punyts/magnetic`. The index exports search: `Search`, `EMBEDDING_SOURCES`,
+  `chatSource`, `similarTool`, `similarProcedure`, `SIMILAR_PROCEDURE` and `similarRequestOf`. Covered by
+  magnetic's `src/server/search.test.ts`.
 - **The view routes create themes from the theme org.** `viewRoutes.test.ts` makes themes from `zinc`, `material` and
   `nord`, the theme org's (docs/design/shared-themes.md).
 - **Part notices and workspace locks stay in their schema.** The part channel is named per schema

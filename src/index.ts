@@ -16,3 +16,6 @@ export { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, personRecord
 export { RecordSimilarity } from './embeddings/RecordSimilarity.js';
 export type { SimilarAnswer, SimilarPlace, SimilarRecord, SimilarRequest } from './embeddings/RecordSimilarity.js';
 export { PgDatasetSettings, PgWorkspaceApps, STATEUI_APP_TABLES, STATEUI_WORKSPACE_EXPORTS, STATEUI_WORKSPACE_TABLES } from './workspace/WorkspaceApps.js';
+export { chatSource, EMBEDDING_SOURCES, Search } from './search/Search.js';
+export type { FoundApp } from './search/Search.js';
+export { SIMILAR_PROCEDURE, similarProcedure, similarRequestOf, similarTool } from './search/similar.js';
