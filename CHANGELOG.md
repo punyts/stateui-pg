@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Part notices and workspace locks stay in their schema.** The part channel is named per schema
+  (`schemaChannel`) and `lockKey` uses `schemaLock`, so servers in other schemas of the database neither hear these
+  notices nor wait on these locks. Fix: `partChanges.test.ts` heard other test files' notices, and the server tests
+  timed out waiting on other files' seed locks in CI. Test: `src/parts/partChanges.test.ts`, the whole suite.
 - **Route tests for the Code pane.** `src/serve/server/viewRoutes.test.ts`: the parts listed and one read with its
   Expanded; a screen written as edited (its title too, keys kept in order) and a stale revision refused; a refused
   write's problems at their paths with nothing written; the app's logic, a theme and a model written.

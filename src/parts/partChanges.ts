@@ -1,8 +1,9 @@
 import pg from 'pg';
 import { isReported, report } from '@punyts/core';
+import { listenInSchema, schemaChannel } from '@punyts/statenet-pg';
 import type { Database, Queryable } from '@punyts/statenet-pg';
 
-/** The channel parts' changes are announced on (`pg_notify`), to every server on the database */
+/** The channel parts' changes are announced on (`pg_notify`), to every server in the database schema (`schemaChannel`) */
 export const PART_CHANNEL = 'stateui_part';
 
 /** The category of the listener's reports: listening, a notice taken, the connection lost and listening again */
@@ -21,7 +22,7 @@ export const partNotice = (source: string, workspaceId: string, kind: string, na
 
 /** Announces a change of a part to the other servers on the database, in the transaction that made it, as `source` */
 export async function announcePart(tx: Queryable, source: string, workspaceId: string, kind: string, name: string): Promise<void> {
-    await tx.query('SELECT pg_notify($1, $2)', [PART_CHANNEL, partNotice(source, workspaceId, kind, name)]);
+    await tx.query(`SELECT pg_notify(${schemaChannel('$1')}, $2)`, [PART_CHANNEL, partNotice(source, workspaceId, kind, name)]);
 }
 
 export interface PartChangesOptions {
@@ -45,9 +46,11 @@ export async function listenToPartChanges(db: Database, source: string, listener
     let client: pg.Client | undefined;
     let closed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** The channel of the database schema, named once listening */
+    let channel = PART_CHANNEL;
 
     const onNotification = (message: pg.Notification): void => {
-        if (message.channel !== PART_CHANNEL || message.payload === undefined) return;
+        if (message.channel !== channel || message.payload === undefined) return;
         try {
             const notice = JSON.parse(message.payload) as { s?: unknown; w?: unknown; k?: unknown; n?: unknown };
             if (notice.s === source || typeof notice.w !== 'string' || typeof notice.k !== 'string' || typeof notice.n !== 'string') return;
@@ -64,13 +67,13 @@ export async function listenToPartChanges(db: Database, source: string, listener
         made.on('error', () => dropped(made));
         made.on('end', () => dropped(made));
         await made.connect();
-        await made.query(`LISTEN ${PART_CHANNEL}`);
+        channel = await listenInSchema(made, PART_CHANNEL);
         if (closed) {
             await made.end().catch(() => undefined);
             return;
         }
         client = made;
-        report(CHANGES_CATEGORY, again ? 'Listening to part changes again' : 'Listening to part changes', { channel: PART_CHANNEL });
+        report(CHANGES_CATEGORY, again ? 'Listening to part changes again' : 'Listening to part changes', { channel });
         if (again) options.onResync?.();
     };
 
