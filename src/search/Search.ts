@@ -67,7 +67,7 @@ export class Search {
             {
                 name: 'parts_search',
                 description:
-                    "Find the parts of this workspace (apps, models, datasets, themes, logic, components, patterns, bundles) closest in meaning to a need, best first, to reuse one rather than make another. Gives each part's kind, name and a score from 0 to 1.",
+                    "Find the parts of this workspace (apps, models, datasets, themes, logic, components, patterns, icons, bundles) closest in meaning to a need, best first, to reuse one rather than make another. Gives each part's kind, name and a score from 0 to 1.",
                 inputSchema: {
                     type: 'object',
                     properties: {

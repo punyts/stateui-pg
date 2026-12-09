@@ -8,7 +8,7 @@ import { announcePart } from './partChanges.js';
 const PART_KEY = '@part';
 
 /** The kinds the `part` table holds */
-const PART_KINDS: readonly string[] = ['apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns', 'bundles'];
+const PART_KINDS: readonly string[] = ['apps', 'themes', 'logic', 'models', 'references', 'lenses', 'data', 'components', 'patterns', 'icons', 'bundles'];
 
 interface Header {
     readonly id: string;
