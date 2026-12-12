@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Licensed under Apache-2.0 instead of MIT.** Apache-2.0 is as permissive as MIT and adds a patent grant. Releases
+  before this one remain under MIT.
 - **Icon parts are stored.** The baseline `0001_workspace.sql` part-kind checks take `icons`, changed in place (a local database needs a reset). Covered by the existing parts tests.
 - **Known vectors.** The baseline `0002_embeddings.sql` adds `known_embedding (model, source_hash, embedding)`
   (reset the database). `EmbeddingIndex`'s worker copies a known vector of its model and the text's hash instead of
