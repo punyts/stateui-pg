@@ -64,7 +64,7 @@ export class PgDatasetSettings implements DatasetSettingStore {
         const rows = await this.db.transaction(
             async (tx) =>
                 (
-                    await tx.query<{ name: string; bound_rights: 'write' | 'request'; request_days: number }>(
+                    await tx.query<{ name: string; bound_rights: 'write' | 'request' | 'read'; request_days: number }>(
                         "SELECT p.name, s.bound_rights, s.request_days FROM dataset_setting s JOIN part p ON p.workspace_id = s.workspace_id AND p.id = s.part_id AND p.kind = 'data' WHERE s.workspace_id = $1",
                         [workspaceId]
                     )

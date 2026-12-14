@@ -78,7 +78,7 @@ CREATE TABLE dataset_setting (
     updated_at timestamp with time zone NOT NULL,
     updated_by uuid,
     CONSTRAINT dataset_setting_pkey PRIMARY KEY (workspace_id, part_id),
-    CONSTRAINT dataset_setting_rights_check CHECK ((bound_rights = ANY (ARRAY['write'::text, 'request'::text]))),
+    CONSTRAINT dataset_setting_rights_check CHECK ((bound_rights = ANY (ARRAY['write'::text, 'request'::text, 'read'::text]))),
     CONSTRAINT dataset_setting_days_check CHECK (((request_days >= 1) AND (request_days <= 30)))
 );
 ALTER TABLE dataset_setting ENABLE ROW LEVEL SECURITY;

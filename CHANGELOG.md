@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **A dataset setting of `read`.** The baseline `0001_workspace.sql` lets `dataset_setting.bound_rights` be `read`
+  (reset the database): people using the apps only read the dataset and change what record and field rights give them.
+  Covered by statenet-server's `src/server/recordRights.test.ts`.
 - **Licensed under Apache-2.0 instead of MIT.** Apache-2.0 is as permissive as MIT and adds a patent grant. Releases
   before this one remain under MIT.
 - **Icon parts are stored.** The baseline `0001_workspace.sql` part-kind checks take `icons`, changed in place (a local database needs a reset). Covered by the existing parts tests.
