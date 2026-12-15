@@ -21,3 +21,5 @@ export type { FoundApp } from './search/Search.js';
 export { SIMILAR_PROCEDURE, similarProcedure, similarRequestOf, similarTool } from './search/similar.js';
 export { exportKnownEmbeddings, loadKnownEmbeddings } from './embeddings/knownEmbeddings.js';
 export type { KnownEmbeddingsFile } from './embeddings/knownEmbeddings.js';
+export { KNOWLEDGE_KINDS, KnowledgeIndex, knowledgeHash, knowledgeText, knowledgeTool, readKnowledgeCorpus } from './knowledge/KnowledgeIndex.js';
+export type { KnowledgeChunk, KnowledgeCorpus, KnowledgeHit, KnowledgeSearch } from './knowledge/KnowledgeIndex.js';

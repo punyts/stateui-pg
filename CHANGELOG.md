@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Knowledge search: `KnowledgeIndex`, `knowledgeTool` and `readKnowledgeCorpus`.** A product's corpus of passages
+  (research, catalog entries, guide topics) goes into the new table `knowledge_chunk` (`migrations/0004_knowledge.sql`)
+  once per corpus version and model, from the vectors shipped with it, embedding only the passages that have none, and
+  older versions are removed. A search is hybrid: the nearest vectors and Postgres full text, merged by reciprocal rank.
+  `knowledge_search` is the agent's tool over it (`query`, `kinds`, `limit`). Test: `src/knowledge/knowledgeIndex.test.ts`.
 - **A dataset setting of `read`.** The baseline `0001_workspace.sql` lets `dataset_setting.bound_rights` be `read`
   (reset the database): people using the apps only read the dataset and change what record and field rights give them.
   Covered by statenet-server's `src/server/recordRights.test.ts`.
