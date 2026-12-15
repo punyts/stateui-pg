@@ -10,7 +10,7 @@ import type { KnownEmbeddingsFile } from '../embeddings/knownEmbeddings.js';
 export interface KnowledgeChunk {
     /** Unique in the corpus, such as `research/businesses/restaurant-full-service/2` or `catalog/b_dentalPractice` */
     readonly id: string;
-    /** What it is: research, industry, vertical, business, app, screen, component, model or guide */
+    /** What it is: research, design, industry, vertical, business, app, screen, component, model or guide */
     readonly kind: string;
     /** Where it comes from: a research file, `catalog.json` or `guide` */
     readonly source: string;
@@ -206,7 +206,7 @@ export class KnowledgeIndex {
 }
 
 /** The kinds of passage a search may narrow to */
-export const KNOWLEDGE_KINDS: readonly string[] = Object.freeze(['research', 'industry', 'vertical', 'business', 'app', 'screen', 'component', 'model', 'guide']);
+export const KNOWLEDGE_KINDS: readonly string[] = Object.freeze(['research', 'design', 'industry', 'vertical', 'business', 'app', 'screen', 'component', 'model', 'guide']);
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
@@ -215,7 +215,7 @@ export function knowledgeTool(index: KnowledgeIndex): UiToolDefinition {
     return {
         name: 'knowledge_search',
         description:
-            "Search Magnetic's knowledge: research on how businesses run and the software they use (apps, screens, flows, compliance, data standards, localization), the catalog of businesses, apps, screens, components and models, and the guide topics on building apps. Use it while planning an app for a business or a need: { query } in plain words or names (\"dental practice scheduling\", \"business.inventory.movement\", \"NAICS 7225\") answers the closest passages, best first, each with its id, kind, source, title, text and a score from 0 to 1. Narrow with kinds. The catalog names library parts as they are in the library: take them with ui_parts_search (library: true).",
+            "Search Magnetic's knowledge. Research on how businesses run and the software they use (apps, screens, flows, compliance, data standards, localization); design practice (colour, typography, layout and spacing, the design of each kind of screen, forms, interface writing, charts and tables, accessibility, interaction and feedback, and the visual style that suits each industry and audience); the catalog of industries, businesses, apps, screens, components and models; and the guide topics on building apps. Search before you plan an app for a business or need, and before you choose a theme or design a screen. { query } in plain words or names (\"dental practice scheduling\", \"colours for a law firm\", \"design of an empty list\", \"business.inventory.movement\", \"NAICS 7225\") answers the closest passages, best first, each with its id, kind, source, title, text and a score from 0 to 1. Narrow with kinds: design for design practice, research for the business research, a catalog kind for its entries, guide for the topics. The catalog names library parts as they are in the library: take them with ui_parts_search (library: true).",
         inputSchema: {
             type: 'object',
             properties: {

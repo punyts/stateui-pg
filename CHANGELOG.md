@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Knowledge search has a design kind.** `KNOWLEDGE_KINDS` adds `design` (design practice: colour, type, layout,
+  screens, forms, writing, charts, accessibility, interaction, industry styles), and `knowledge_search`'s description
+  says what the corpus holds and to search before planning an app, choosing a theme or designing a screen. Test:
+  `src/knowledge/knowledgeIndex.test.ts`.
 - **Knowledge search: `KnowledgeIndex`, `knowledgeTool` and `readKnowledgeCorpus`.** A product's corpus of passages
   (research, catalog entries, guide topics) goes into the new table `knowledge_chunk` (`migrations/0004_knowledge.sql`)
   once per corpus version and model, from the vectors shipped with it, embedding only the passages that have none, and
