@@ -55,6 +55,13 @@ export function hashEmbedder(dimensions = 256): Embedder {
 /** The local CPU model Magnetic uses: all-MiniLM-L6-v2 in ONNX, 384 dimensions, no key */
 export const LOCAL_MODEL = 'Xenova/all-MiniLM-L6-v2';
 
+/**
+ * ONNX Runtime's options for the local model: no CPU memory arena and no memory pattern. With them, each batch of new
+ * text lengths grew native memory that was never given back (1.9 GB embedding 4,800 texts, 280 MB without), which
+ * killed servers at their memory limit while they embedded the seeds of owners that ship no vectors
+ */
+const SESSION_OPTIONS = Object.freeze({ enableCpuMemArena: false, enableMemPattern: false });
+
 interface FeatureExtractor {
     (texts: string[], options: { pooling: 'mean'; normalize: boolean }): Promise<{ tolist(): number[][] }>;
 }
@@ -62,7 +69,8 @@ interface FeatureExtractor {
 /**
  * The local model on the CPU (ONNX Runtime through `@huggingface/transformers`, an optional dependency): 384
  * dimensions, mean pooled and normalized. The model is loaded once, on first use, from `cacheDir` (bake it into the
- * server's image so a server starts without network), and texts are embedded in the order given
+ * server's image so a server starts without network), and texts are embedded in the order given. Its native memory
+ * is given back after each batch (`SESSION_OPTIONS`)
  */
 export function localEmbedder(options: { readonly model?: string; readonly cacheDir?: string; readonly localOnly?: boolean } = {}): Embedder {
     const model = options.model ?? LOCAL_MODEL;
@@ -74,7 +82,7 @@ export function localEmbedder(options: { readonly model?: string; readonly cache
         })) as { pipeline: (task: string, model: string, options?: object) => Promise<FeatureExtractor>; env: { cacheDir?: string; allowRemoteModels?: boolean } };
         if (options.cacheDir !== undefined) transformers.env.cacheDir = options.cacheDir;
         if (options.localOnly === true) transformers.env.allowRemoteModels = false;
-        return transformers.pipeline('feature-extraction', model, { dtype: 'fp32' });
+        return transformers.pipeline('feature-extraction', model, { dtype: 'fp32', session_options: SESSION_OPTIONS });
     };
     return {
         model,
