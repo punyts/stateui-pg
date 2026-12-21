@@ -62,6 +62,36 @@ export const LOCAL_MODEL = 'Xenova/all-MiniLM-L6-v2';
  */
 const SESSION_OPTIONS = Object.freeze({ enableCpuMemArena: false, enableMemPattern: false });
 
+/**
+ * How much text one run of the local model takes: its texts times the longest of them, in characters, each counted up
+ * to `TEXT_CHARS`. The model pads a run to its longest text and its attention grows with the run times that length
+ * squared: 32 texts of the model's full 512 tokens needed over 1.5 GB on Linux, 8 of them about 200 MB, while 32 short
+ * texts still go in one run
+ */
+const RUN_CHARS = 16_384;
+
+/** About the model's 512 tokens: a longer text is cut to them, so it costs no more */
+const TEXT_CHARS = 2_048;
+
+/** Splits texts, in order, into runs of at most `RUN_CHARS`; a single text always makes a run */
+export function embeddingRuns(texts: readonly string[]): string[][] {
+    const runs: string[][] = [];
+    let run: string[] = [];
+    let longest = 0;
+    for (const text of texts) {
+        const length = Math.max(1, Math.min(text.length, TEXT_CHARS));
+        const next = Math.max(longest, length);
+        if (run.length > 0 && (run.length + 1) * next > RUN_CHARS) {
+            runs.push(run);
+            run = [];
+            longest = length;
+        } else longest = next;
+        run.push(text);
+    }
+    if (run.length > 0) runs.push(run);
+    return runs;
+}
+
 interface FeatureExtractor {
     (texts: string[], options: { pooling: 'mean'; normalize: boolean }): Promise<{ tolist(): number[][] }>;
 }
@@ -70,7 +100,7 @@ interface FeatureExtractor {
  * The local model on the CPU (ONNX Runtime through `@huggingface/transformers`, an optional dependency): 384
  * dimensions, mean pooled and normalized. The model is loaded once, on first use, from `cacheDir` (bake it into the
  * server's image so a server starts without network), and texts are embedded in the order given. Its native memory
- * is given back after each batch (`SESSION_OPTIONS`)
+ * is given back after each batch (`SESSION_OPTIONS`), and long texts run a few at a time (`embeddingRuns`)
  */
 export function localEmbedder(options: { readonly model?: string; readonly cacheDir?: string; readonly localOnly?: boolean } = {}): Embedder {
     const model = options.model ?? LOCAL_MODEL;
@@ -93,8 +123,10 @@ export function localEmbedder(options: { readonly model?: string; readonly cache
                 extractor = undefined;
                 throw error;
             });
-            const output = await (await extractor)([...texts], { pooling: 'mean', normalize: true });
-            return output.tolist();
+            const extract = await extractor;
+            const vectors: number[][] = [];
+            for (const run of embeddingRuns(texts)) vectors.push(...(await extract(run, { pooling: 'mean', normalize: true })).tolist());
+            return vectors;
         }
     };
 }

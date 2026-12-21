@@ -88,7 +88,14 @@ export class KnowledgeIndex {
         private readonly db: Database,
         private readonly embedder: Embedder,
         private readonly corpus: KnowledgeCorpus,
-        private readonly options: { readonly batch?: number } = {}
+        private readonly options: {
+            readonly batch?: number;
+            /**
+             * Runs the load alone across the servers of the database (an advisory lock), so servers starting together
+             * load the corpus once: the others find it stored
+             */
+            readonly exclusive?: (work: () => Promise<void>) => Promise<void>;
+        } = {}
     ) {
         const hash = createHash('sha256');
         for (const chunk of corpus.chunks) hash.update(`\u0000${chunk.id}\u0000${chunk.kind}\u0000${chunk.source}\u0000${knowledgeText(chunk)}`);
@@ -102,7 +109,8 @@ export class KnowledgeIndex {
 
     /** Loads the corpus's version when it is not complete in the database; again after a failure */
     ensure(): Promise<void> {
-        this.loaded ??= this.load().catch((error: unknown) => {
+        const { exclusive } = this.options;
+        this.loaded ??= (exclusive === undefined ? this.load() : exclusive(() => this.load())).catch((error: unknown) => {
             this.loaded = undefined;
             throw error;
         });

@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **The local model takes long texts a few at a time.** `localEmbedder` splits each call into runs of at most 16,384
+  characters (each text counted up to 2,048, about the model's 512 tokens) times the run's length (`embeddingRuns`):
+  32 short texts still run together, full-length ones 8 at a time. A run of 32 full-length texts needed over 1.5 GB on
+  Linux and killed servers loading the guide's knowledge. Fix: test `src/embeddings/embedder.test.ts`.
+- **The knowledge load can run alone across servers.** `KnowledgeIndex` takes an `exclusive` option that runs its load
+  under a lock, so servers starting together load the corpus once and the others find it stored. Test: statenet-server's
+  `src/server/search.test.ts`.
 - **Knowledge search has a design kind.** `KNOWLEDGE_KINDS` adds `design` (design practice: colour, type, layout,
   screens, forms, writing, charts, accessibility, interaction, industry styles), and `knowledge_search`'s description
   says what the corpus holds and to search before planning an app, choosing a theme or designing a screen. Test:
