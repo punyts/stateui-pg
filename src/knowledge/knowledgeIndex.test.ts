@@ -101,4 +101,20 @@ describe('KnowledgeIndex', () => {
         expect((found.body as { results: { id: string }[] }).results[0]?.id).toBe('catalog/b_dental');
         expect(refused.isError).toBe(true);
     });
+
+    it('should read an archetype\'s kinds by default, and every kind for any', async () => {
+        // Arrange
+        const tool = knowledgeTool(new KnowledgeIndex(test.db, hashEmbedder(64), { chunks: CHUNKS, vectors: [] }));
+        const kindsOf = (body: unknown): string[] => (body as { results: { kind: string }[] }).results.map((result) => result.kind);
+
+        // Act
+        const game = await tool.run({ query: 'dental practice claims logic', archetype: 'game2d' });
+        const any = await tool.run({ query: 'dental practice claims logic', archetype: 'any' });
+        const unknown = await tool.run({ query: 'dental', archetype: 'poster' });
+
+        // Assert
+        expect(new Set(kindsOf(game.body))).toEqual(new Set(['guide']));
+        expect(kindsOf(any.body)).toContain('business');
+        expect(unknown.isError).toBe(true);
+    });
 });

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Database } from '@punyts/statenet-pg';
+import { ARCHETYPE_GUIDES } from '@punyts/statenet/stateui';
 import type { UiToolDefinition } from '@punyts/statenet/stateui';
 import type { Embedder } from '../embeddings/Embedder.js';
 import type { KnownEmbeddingsFile } from '../embeddings/knownEmbeddings.js';
@@ -218,30 +219,45 @@ export const KNOWLEDGE_KINDS: readonly string[] = Object.freeze(['research', 'de
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
+/** The archetypes `knowledge_search` takes */
+const ARCHETYPE_NAMES: readonly string[] = Object.keys(ARCHETYPE_GUIDES);
+
+/** The kinds an archetype reads by default; undefined for every kind (no archetype, any, or an app) */
+function archetypeKinds(archetype: unknown): string[] | undefined {
+    if (typeof archetype !== 'string' || !Object.hasOwn(ARCHETYPE_GUIDES, archetype)) return undefined;
+    const kinds = ARCHETYPE_GUIDES[archetype as keyof typeof ARCHETYPE_GUIDES].knowledge;
+    return kinds === undefined ? undefined : [...kinds];
+}
+
 /** The agent's `knowledge_search`: the product's research, catalog and guide, by meaning and by words */
 export function knowledgeTool(index: KnowledgeIndex): UiToolDefinition {
     return {
         name: 'knowledge_search',
         description:
-            "Search Magnetic's knowledge. Research on how businesses run and the software they use (apps, screens, flows, compliance, data standards, localization); design practice (colour, typography, layout and spacing, the design of each kind of screen, forms, interface writing, charts and tables, accessibility, interaction and feedback, and the visual style that suits each industry and audience); the catalog of industries, businesses, apps, screens, components and models; and the guide topics on building apps. Search before you plan an app for a business or need, and before you choose a theme or design a screen. { query } in plain words or names (\"dental practice scheduling\", \"colours for a law firm\", \"design of an empty list\", \"business.inventory.movement\", \"NAICS 7225\") answers the closest passages, best first, each with its id, kind, source, title, text and a score from 0 to 1. Narrow with kinds: design for design practice, research for the business research, a catalog kind for its entries, guide for the topics. The catalog names library parts as they are in the library: take them with ui_parts_search (library: true).",
+            "Search Magnetic's knowledge. Research on how businesses run and the software they use (apps, screens, flows, compliance, data standards, localization); design practice (colour, typography, layout and spacing, the design of each kind of screen, forms, interface writing, charts and tables, accessibility, interaction and feedback, and the visual style that suits each industry and audience); the catalog of industries, businesses, apps, screens, components and models; and the guide topics on building apps. Search before you plan an app for a business or need, and before you choose a theme or design a screen. { query } in plain words or names (\"dental practice scheduling\", \"colours for a law firm\", \"design of an empty list\", \"business.inventory.movement\", \"NAICS 7225\") answers the closest passages, best first, each with its id, kind, source, title, text and a score from 0 to 1. Narrow with kinds: design for design practice, research for the business research, a catalog kind for its entries, guide for the topics. archetype, the archetype of the app you build, reads its kinds by default (a deck design and guide, a game guide; an app every kind); kinds or archetype any widen it. The catalog names library parts as they are in the library: take them with ui_parts_search (library: true).",
         inputSchema: {
             type: 'object',
             properties: {
                 query: { type: 'string', description: 'What to find, in plain words or names' },
                 kinds: { type: 'array', items: { type: 'string', enum: [...KNOWLEDGE_KINDS] }, description: 'Only passages of these kinds' },
+                archetype: { type: 'string', enum: [...ARCHETYPE_NAMES, 'any'], description: 'The archetype of the app you build: its kinds unless kinds is given; any reads every kind' },
                 limit: { type: 'number', description: 'At most this many, 8 by default, at most 25' }
             },
             required: ['query']
         } as never,
         annotations: READ_ONLY,
         run: async (args) => {
-            const { query, kinds, limit } = args as Record<string, unknown>;
+            const { query, kinds, limit, archetype } = args as Record<string, unknown>;
             if (typeof query !== 'string' || query.trim() === '') return { isError: true, body: { error: 'invalid-argument', message: 'knowledge_search needs "query": what to find, in plain words' } };
             if (kinds !== undefined && (!Array.isArray(kinds) || kinds.some((kind) => typeof kind !== 'string' || !KNOWLEDGE_KINDS.includes(kind)))) {
                 return { isError: true, body: { error: 'invalid-argument', message: `"kinds" lists some of: ${KNOWLEDGE_KINDS.join(', ')}` } };
             }
+            if (archetype !== undefined && archetype !== 'any' && !ARCHETYPE_NAMES.includes(archetype as string)) {
+                return { isError: true, body: { error: 'invalid-argument', message: `"archetype" is one of: ${ARCHETYPE_NAMES.join(', ')}, any` } };
+            }
+            const read = kinds !== undefined ? (kinds as string[]) : archetypeKinds(archetype);
             if (limit !== undefined && (typeof limit !== 'number' || !Number.isFinite(limit))) return { isError: true, body: { error: 'invalid-argument', message: '"limit" is a number' } };
-            const results = await index.search({ query, ...(kinds !== undefined && { kinds: kinds as string[] }), ...(typeof limit === 'number' && { limit }) });
+            const results = await index.search({ query, ...(read !== undefined && { kinds: read }), ...(typeof limit === 'number' && { limit }) });
             return { isError: false, body: { results } };
         }
     };

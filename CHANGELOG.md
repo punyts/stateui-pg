@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **`knowledge_search` takes the archetype.** `archetype` reads that archetype's kinds unless `kinds` is given (a
+  deck design and guide, a game the guide, an app every kind); `any` reads every kind and an unknown one is refused.
+  Test: `src/knowledge/KnowledgeIndex.test.ts`.
 - **The local model takes long texts a few at a time.** `localEmbedder` splits each call into runs of at most 16,384
   characters (each text counted up to 2,048, about the model's 512 tokens) times the run's length (`embeddingRuns`):
   32 short texts still run together, full-length ones 8 at a time. A run of 32 full-length texts needed over 1.5 GB on
