@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **The part kind `assets` replaces `icons`.** Breaking. `migrations/0005_assets.sql` deletes the `icons` parts, releases
+  and embeddings, and the universal and images orgs' old component and dataset rows and releases (now their assets),
+  and swaps the kind checks to `assets`; `PART_KINDS` follows. Covered by the suite, which migrates every test schema.
 - **`knowledge_search` takes the archetype.** `archetype` reads that archetype's kinds unless `kinds` is given (a
   deck design and guide, a game the guide, an app every kind); `any` reads every kind and an unknown one is refused.
   Test: `src/knowledge/KnowledgeIndex.test.ts`.
