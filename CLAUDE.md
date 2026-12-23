@@ -12,7 +12,7 @@ docs: `../docs/design/magnetic-postgres.md`, `statenet-seed.md` (stage 5).
 
 ## Code
 - StateUI's workspace tables (parts, released bodies, embeddings, preview errors, dataset settings) are this
-  library's `migrations/` (`STATEUI_PG_MIGRATIONS`); the edge's are statenet-pg's `edge-migrations/`. Only the
+  library's `migrations/` (`STATEUI_PG_MIGRATIONS`); the edge keeps its data in state and statenet-pg's `state_lookup`. Only the
   workspace tables have row-level security; a new workspace-scoped table copies that policy and is queried through
   `db.transaction(…, { workspaceIds })`. While there are no users a schema change edits the baseline and the
   database is reset.
