@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- **Migration 0006 renames the look properties of stored apps.** `migrations/0006_property_renames.mjs` rewrites every
+  node in the owners' state (each part namespace's top-level values, not `data`), the `part` read model and the
+  released bodies in `part_release` to the names stateui-components now uses (`indicator`, `justify`, `variant:
+  outline`, `rules`, `shape`, `iconPosition`, `textRole`, `canvasWidth`, `underline`, `titlePosition`), keeping key
+  order and links, renaming `suggested` and a presentation's `components` too. Changed releases get their hash again
+  and a part's `@version` stamp follows when it matched; state writes go through `PgStateStore` as the actor
+  `migration`, so revisions move and views reload. An instance's overlay keyed by path, with no `component`, is left
+  as it is. Tests: `src/migrations/propertyRenames.test.ts`.
 - **The part kind `assets` replaces `icons`.** Breaking. `migrations/0005_assets.sql` deletes the `icons` parts, releases
   and embeddings, and the universal and images orgs' old component and dataset rows and releases (now their assets),
   and swaps the kind checks to `assets`; `PART_KINDS` follows. Covered by the suite, which migrates every test schema.
