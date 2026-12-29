@@ -2,12 +2,12 @@
  * Renames component properties in every stored node tree, so a default a theme sets once reaches every component that
  * shares the name (docs/design/theme-presentation.md, "Names made one"). A node is an object with a `component`; its
  * renamed keys keep their place, a link (`<-name`) is renamed and keeps its path, and its `suggested` is renamed too. A
- * presentation's `components` defaults are renamed by the same table. Part state, the parts' read model and the released
- * bodies are rewritten; a release whose content changed takes the hash of its new content, and every place that named
+ * presentation's `components` defaults are renamed by the same table. The parts' read model and the released bodies are
+ * rewritten (part state was rewritten when this ran on the hosted database, before the state moved to the record, and a
+ * new database has none); a release whose content changed takes the hash of its new content, and every place that named
  * the old hash (a stamp, a link) names the new one. Records (`data`) are left as they are
  */
 import { partContent, partHash } from '@punyts/statenet/stateui';
-import { PgStateStore } from '@punyts/statenet-pg';
 
 const literal = (map) => (value) => (Object.hasOwn(map, String(value)) && typeof value !== 'object' ? map[String(value)] : value);
 const bordered = ['variant', literal({ true: 'outline', false: 'ghost' })];
@@ -135,32 +135,5 @@ export async function up(client) {
         const body = restamped(row.kind, row.body, rehashed(renameProperties(row.body), hashes));
         if (body === row.body) continue;
         await client.query('UPDATE part SET body = $4 WHERE workspace_id = $1 AND kind = $2 AND id = $3', [row.workspace_id, row.kind, row.id, JSON.stringify(body)]);
-    }
-
-    // The state: each top-level key of a namespace is a row; a changed one is written through the store, which moves the
-    // namespace's revision and logs the change, so a client that holds the old state reads the new one
-    const store = new PgStateStore();
-    const addresses = (await client.query("SELECT DISTINCT workspace_id, address FROM state_node WHERE kind = 'value' AND parent = '' AND path <> 'data'")).rows;
-    for (const { workspace_id: workspaceId, address } of addresses) {
-        const rows = (await client.query("SELECT path, value FROM state_node WHERE address = $1 AND parent = '' AND kind = 'value' AND path <> 'data' ORDER BY position", [address])).rows;
-        const before = Object.fromEntries(rows.map((row) => [row.path, row.value]));
-        const header = before['@part'];
-        let after = {};
-        let changed = false;
-        for (const [path, value] of Object.entries(before)) {
-            after[path] = rehashed(renameProperties(value), hashes);
-            if (after[path] !== value) changed = true;
-        }
-        if (!changed) continue;
-        if (isObject(header) && typeof header['kind'] === 'string' && header['kind'] !== 'data') {
-            const { '@part': _before, ...beforeBody } = before;
-            const { '@part': _after, ...afterBody } = after;
-            const stamped = restamped(header['kind'], beforeBody, afterBody);
-            after = { '@part': header, ...stamped };
-        }
-        for (const [path, value] of Object.entries(after)) {
-            if (value === before[path] || !isObject(value)) continue;
-            await store.write(client, { workspaceId, address }, path, value, { actor: 'migration' });
-        }
     }
 }

@@ -1,7 +1,7 @@
 import type { UiToolDefinition } from '@punyts/statenet/stateui';
-import { PART_SOURCE, partSource, PERSON_RECORD_SOURCE, personRecordSource, RECORD_SOURCE, recordSource } from '../index.js';
+import { PART_SOURCE, partSource, recordSources } from '../index.js';
 import type { EmbeddingIndex, EmbeddingSource } from '../index.js';
-import type { Database } from '@punyts/statenet-pg';
+import type { Database, NamespaceReader } from '@punyts/statenet-pg';
 import type { AppAccess } from '@punyts/statenet/edge';
 import { CHAT_SOURCE } from '@punyts/statenet/edge';
 
@@ -12,13 +12,10 @@ export const chatSource: EmbeddingSource = async (tx, job) => {
     return row === undefined ? undefined : { text: row.text, owner: row.user_id };
 };
 
-/** Every kind of source Magnetic embeds, for the worker and `magnetic reindex`: parts, chat entries and record fields */
-export const EMBEDDING_SOURCES: Readonly<Record<string, EmbeddingSource>> = {
-    [PART_SOURCE]: partSource,
-    [CHAT_SOURCE]: chatSource,
-    [RECORD_SOURCE]: recordSource,
-    [PERSON_RECORD_SOURCE]: personRecordSource
-};
+/** Every kind of source Magnetic embeds, for the worker and `reindex`: parts, chat entries and record fields, which it reads from the record */
+export function embeddingSources(record: NamespaceReader): Readonly<Record<string, EmbeddingSource>> {
+    return { [PART_SOURCE]: partSource, [CHAT_SOURCE]: chatSource, ...recordSources(record) };
+}
 
 /** An app found by a search, as the home page shows it */
 export interface FoundApp {

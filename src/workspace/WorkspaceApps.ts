@@ -1,5 +1,6 @@
 import type { DatasetSetting, DatasetSettingStore, WorkspaceAppStore } from '@punyts/statenet/edge';
-import type { Database } from '@punyts/statenet-pg';
+import { changeRecordJson, readRecordJson } from '@punyts/statenet-pg';
+import type { Database, ObjectStore } from '@punyts/statenet-pg';
 
 /** StateUI's tables that hold a workspace's rows, by `workspace_id`, in the order an org's deletion empties them */
 export const STATEUI_WORKSPACE_TABLES: readonly string[] = ['embedding_job', 'embedding', 'preview_error', 'part'];
@@ -49,9 +50,26 @@ export class PgWorkspaceApps implements WorkspaceAppStore {
     }
 }
 
-/** What people using each workspace's apps may do to its datasets (`dataset_setting`), by the dataset's part */
+/** Where the record keeps a workspace's dataset settings, by the dataset's part */
+export const datasetSettingsKey = (workspaceId: string): string => `${workspaceId}/settings/datasets.json`;
+
+/** What `datasetSettingsKey` holds for one dataset */
+interface StoredSetting {
+    readonly rights: DatasetSetting['rights'];
+    readonly requestDays: number;
+    readonly updatedAt: string;
+    readonly updatedBy?: string;
+}
+
+/**
+ * What people using each workspace's apps may do to its datasets, by the dataset's part: one object of the record per
+ * workspace (`datasetSettingsKey`, docs/design/statenet-persistence.md); the datasets' names are the part index's
+ */
 export class PgDatasetSettings implements DatasetSettingStore {
-    constructor(private readonly db: Database) {}
+    constructor(
+        private readonly db: Database,
+        private readonly objects: ObjectStore
+    ) {}
 
     partId(workspaceId: string, dataset: string): Promise<string | undefined> {
         return this.db.transaction(
@@ -61,28 +79,20 @@ export class PgDatasetSettings implements DatasetSettingStore {
     }
 
     async settings(workspaceId: string): Promise<Map<string, DatasetSetting>> {
-        const rows = await this.db.transaction(
-            async (tx) =>
-                (
-                    await tx.query<{ name: string; bound_rights: 'write' | 'request' | 'read'; request_days: number }>(
-                        "SELECT p.name, s.bound_rights, s.request_days FROM dataset_setting s JOIN part p ON p.workspace_id = s.workspace_id AND p.id = s.part_id AND p.kind = 'data' WHERE s.workspace_id = $1",
-                        [workspaceId]
-                    )
-                ).rows,
+        const stored = (await readRecordJson<Record<string, StoredSetting>>(this.objects, datasetSettingsKey(workspaceId))) ?? {};
+        const partIds = Object.keys(stored);
+        if (partIds.length === 0) return new Map();
+        const names = await this.db.transaction(
+            async (tx) => (await tx.query<{ id: string; name: string }>("SELECT id::text, name FROM part WHERE workspace_id = $1 AND kind = 'data' AND id = ANY($2::uuid[])", [workspaceId, partIds])).rows,
             { workspaceIds: [workspaceId] }
         );
-        return new Map(rows.map((row) => [row.name, { rights: row.bound_rights, requestDays: row.request_days }]));
+        return new Map(names.map((row) => [row.name, { rights: (stored[row.id] as StoredSetting).rights, requestDays: (stored[row.id] as StoredSetting).requestDays }]));
     }
 
     async set(workspaceId: string, partId: string, setting: DatasetSetting, at: Date, by: string | undefined): Promise<void> {
-        await this.db.transaction(
-            (tx) =>
-                tx.query(
-                    `INSERT INTO dataset_setting (workspace_id, part_id, bound_rights, request_days, updated_at, updated_by) VALUES ($1, $2, $3, $4, $5, $6)
-                     ON CONFLICT (workspace_id, part_id) DO UPDATE SET bound_rights = $3, request_days = $4, updated_at = $5, updated_by = $6`,
-                    [workspaceId, partId, setting.rights, setting.requestDays, at, by ?? null]
-                ),
-            { workspaceIds: [workspaceId] }
-        );
+        await changeRecordJson<Record<string, StoredSetting>>(this.objects, datasetSettingsKey(workspaceId), (current) => ({
+            ...current,
+            [partId.toLowerCase()]: { rights: setting.rights, requestDays: setting.requestDays, updatedAt: at.toISOString(), ...(by !== undefined && { updatedBy: by }) }
+        }));
     }
 }

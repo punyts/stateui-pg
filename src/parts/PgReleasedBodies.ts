@@ -1,4 +1,5 @@
-import type { Database } from '@punyts/statenet-pg';
+import { keepRecordJson, readRecordJson } from '@punyts/statenet-pg';
+import type { Database, ObjectStore } from '@punyts/statenet-pg';
 import type { PartKind, ReleasedBodies, ReleasedBody, ReleasedEntry, ReleasedFilter, ReleasedRef } from '@punyts/statenet/stateui';
 
 interface EntryRow {
@@ -11,29 +12,46 @@ interface EntryRow {
 }
 
 interface BodyRow extends EntryRow {
-    readonly body: ReleasedBody['body'];
+    /** The newest version's; null for an older one, whose body is in the record */
+    readonly body: ReleasedBody['body'] | null;
 }
+
+/** Where the record keeps a released body */
+export const releaseKey = (owner: string, kind: string, id: string, version: string): string => `${owner}/releases/${kind}/${id}/${version}.json`;
 
 function entryOf(row: EntryRow): ReleasedEntry {
     return { kind: row.kind, id: row.id, name: row.name, version: row.version, hash: row.hash, ...(row.base !== null && { base: row.base }) };
 }
 
 /**
- * The released bodies of every owner in the `part_release` table (docs/design/statenet-library.md, "Released
- * bodies"). Each call runs in a transaction that sees the one owner it names, which is the workspace of its rows; a
- * version kept once is never replaced. The bodies are `json`, so their key order holds
+ * The released bodies of every owner (docs/design/statenet-library.md, "Released bodies"): each version's body in the
+ * record (`releaseKey`), and a `part_release` row listing it, which keeps the body of the newest version of each part
+ * for search (docs/design/statenet-persistence.md). Each call runs in a transaction that sees the one owner it names,
+ * which is the workspace of its rows; a version kept once is never replaced. The bodies are `json`, so their key order
+ * holds
  */
 export class PgReleasedBodies implements ReleasedBodies {
-    constructor(private readonly db: Database) {}
+    constructor(
+        private readonly db: Database,
+        private readonly objects: ObjectStore
+    ) {}
 
     async keep(owner: string, bodies: readonly ReleasedBody[]): Promise<void> {
         if (bodies.length === 0) return;
+        // in the record before a row lists it
+        for (const body of bodies) await keepRecordJson(this.objects, releaseKey(owner, body.kind, body.id, body.version), body.body);
         await this.db.transaction(
             async (tx) => {
                 for (const body of bodies) {
                     await tx.query(
                         'INSERT INTO part_release (workspace_id, kind, id, version, name, hash, base, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (workspace_id, kind, id, version) DO NOTHING',
                         [owner, body.kind, body.id, body.version, body.name, body.hash, body.base ?? null, JSON.stringify(body.body)]
+                    );
+                    // only the newest version of the part keeps its body here
+                    await tx.query(
+                        `UPDATE part_release SET body = NULL WHERE workspace_id = $1 AND kind = $2 AND id = $3 AND body IS NOT NULL
+                           AND version <> (SELECT version FROM part_release WHERE workspace_id = $1 AND kind = $2 AND id = $3 ORDER BY released_at DESC, version DESC LIMIT 1)`,
+                        [owner, body.kind, body.id]
                     );
                 }
             },
@@ -71,6 +89,12 @@ export class PgReleasedBodies implements ReleasedBodies {
                 ).rows,
             { workspaceIds: [owner] }
         );
-        return rows.map((row) => ({ ...entryOf(row), body: row.body }));
+        return Promise.all(
+            rows.map(async (row) => {
+                const body = row.body ?? (await readRecordJson<ReleasedBody['body']>(this.objects, releaseKey(owner, row.kind, row.id, row.version)));
+                if (body === undefined) throw new Error(`The record has no body of ${row.kind} ${row.id}@${row.version}: run statenet-server state move`);
+                return { ...entryOf(row), body };
+            })
+        );
     }
 }

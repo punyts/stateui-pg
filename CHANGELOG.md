@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Released bodies and dataset settings are in the record.** `PgReleasedBodies(db, objects)` keeps every body at
+  `<workspace>/releases/<kind>/<id>/<version>.json` and only the newest per part in `part_release` (migration 0007);
+  `PgDatasetSettings(db, objects)` keeps a workspace's settings at `<workspace>/settings/datasets.json`.
+  `moveStateUiToRecord` moves both from the tables as they are, before 0007 clears the older bodies and drops
+  `dataset_setting`. Breaking. Test: `src/parts/PgReleasedBodies.test.ts`.
 - **Migration 0006 renames the look properties of stored apps.** `migrations/0006_property_renames.mjs` rewrites every
   node in the owners' state (each part namespace's top-level values, not `data`), the `part` read model and the
   released bodies in `part_release` to the names stateui-components now uses (`indicator`, `justify`, `variant:

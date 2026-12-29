@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PgEpochStorage, STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { testRecord } from '@punyts/statenet-pg/testing';
 import { createTestDatabase } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
@@ -14,10 +15,10 @@ let test: TestDatabase;
 let ids = 0;
 
 /** The parts' namespaces of a server, saved with the read model */
-const server = (options: WorkspaceSavesOptions = {}): PgEpochStorage => new PgEpochStorage(test.db, () => WORKSPACE, 1000, workspaceSaves(options));
+const server = (options: WorkspaceSavesOptions = {}): ReturnType<typeof testRecord> => testRecord(test.db, () => WORKSPACE, workspaceSaves(options));
 
 /** A part's namespace: its state (`@part` and the body, or nothing once it is gone) at a revision */
-const save = (storage: PgEpochStorage, address: string, state: Record<string, unknown>, revision: number): Promise<void> =>
+const save = (storage: ReturnType<typeof testRecord>, address: string, state: Record<string, unknown>, revision: number): Promise<void> =>
     storage.save(address, { state: state as never, revision, log: [], applied: [] }, 1);
 
 const header = (kind: string, id: string): Record<string, unknown> => ({ '@part': { id, kind, createdAt: CREATED } });

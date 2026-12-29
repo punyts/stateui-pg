@@ -3,14 +3,14 @@ import { datasetStateAddress, NamespaceUiInstanceRepository, testPersonOf, userS
 import type { UiInstanceRepository, UiPartBodies } from '@punyts/statenet/stateui';
 import { createStatenetParts } from '@punyts/statenet/stateui';
 import type { StatenetParts } from '@punyts/statenet/stateui';
-import { PgEpochStorage, STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
-import { createTestDatabase } from '@punyts/statenet-pg/testing';
+import { createTestDatabase, testRecord } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import { workspaceSaves } from '../parts/partReadModel.js';
 import { hashEmbedder } from './Embedder.js';
 import { EmbeddingIndex } from './EmbeddingIndex.js';
-import { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, personRecordSource, queueAllRecords, RECORD_SOURCE, recordSource } from './records.js';
+import { changedRecordFields, embeddedFields, PERSON_RECORD_SOURCE, queueAllRecords, RECORD_SOURCE, recordSources } from './records.js';
 import { RecordSimilarity } from './RecordSimilarity.js';
 
 const WORKSPACE = 'c0000000-0000-4000-8000-000000000003';
@@ -28,7 +28,7 @@ const APP_BODY = { uses: { data: { tickets: { dataset: 'tickets' }, mine: { mode
 
 let test: TestDatabase;
 let storage: StatenetParts;
-let namespaces: PgEpochStorage;
+let namespaces: ReturnType<typeof testRecord>;
 let index: EmbeddingIndex;
 let similarity: RecordSimilarity;
 
@@ -40,9 +40,11 @@ const instances = (person: string): UiInstanceRepository => new NamespaceUiInsta
 
 beforeAll(async () => {
     test = await createTestDatabase([STATENET_PG_MIGRATIONS, STATEUI_PG_MIGRATIONS]);
-    namespaces = new PgEpochStorage(test.db, () => WORKSPACE, 1000, workspaceSaves({ embedRecords: true }));
+    // a part change reads the records it queues from the record it is saved to
+    const record = { load: (address: string) => namespaces.load(address) };
+    namespaces = testRecord(test.db, () => WORKSPACE, workspaceSaves({ embedRecords: true, record }));
     storage = createStatenetParts({ ownerId: WORKSPACE, storage: namespaces });
-    index = new EmbeddingIndex(test.db, hashEmbedder(256), { [RECORD_SOURCE]: recordSource, [PERSON_RECORD_SOURCE]: personRecordSource });
+    index = new EmbeddingIndex(test.db, hashEmbedder(256), recordSources(namespaces));
     similarity = new RecordSimilarity(index);
     await storage.parts.create({ kind: 'models', name: 'ticket', body: TICKET_MODEL });
     await storage.parts.create({ kind: 'data', name: 'tickets', body: { model: 'ticket', records: TICKET_RECORDS } as unknown as UiPartBodies['data'] });
@@ -161,7 +163,7 @@ describe('Record embeddings and similar', () => {
         await index.drain();
 
         // Act
-        await queueAllRecords(test.db);
+        await queueAllRecords(test.db, namespaces);
 
         // Assert: three dataset records and two person records, two embedded fields each
         const queued = await jobs();

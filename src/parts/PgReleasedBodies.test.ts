@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
-import { createTestDatabase } from '@punyts/statenet-pg/testing';
+import { createTestDatabase, memoryObjectStore } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
 import type { ReleasedBody } from '@punyts/statenet/stateui';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
@@ -26,7 +26,7 @@ afterAll(async () => {
 describe('PgReleasedBodies', () => {
     it('should keep each version once with its key order, list the versions a filter takes and read the bodies named, per owner', async () => {
         // Arrange
-        const store = new PgReleasedBodies(test.db);
+        const store = new PgReleasedBodies(test.db, memoryObjectStore());
         await store.keep(OWNER, [
             released('models', PARTY, 'party', '1.0.0', { fields: { zeta: { type: 'string' }, alpha: { type: 'string' } } }),
             released('models', PARTY, 'party', '1.1.0+acme.1', { fields: { zeta: { type: 'string' } } }, 'library.model.common.party.person@1.1.0'),
@@ -51,5 +51,11 @@ describe('PgReleasedBodies', () => {
         expect(all).toHaveLength(3);
         expect(bodies.map((body) => [body.version, Object.keys((body.body['fields'] as Record<string, unknown>) ?? {})])).toEqual([['1.0.0', ['zeta', 'alpha']]]);
         expect(other).toEqual([]);
+        // the newest version keeps its body in the index; the older one is read from the record
+        const kept = (await test.db.transaction((tx) => tx.query<{ version: string; kept: boolean }>("SELECT version, body IS NOT NULL AS kept FROM part_release WHERE workspace_id = $1 AND kind = 'models' ORDER BY version", [OWNER]), { workspaceIds: [OWNER] })).rows;
+        expect(kept).toEqual([
+            { version: '1.0.0', kept: false },
+            { version: '1.1.0+acme.1', kept: true }
+        ]);
     });
 });

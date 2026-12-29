@@ -1,4 +1,4 @@
-import type { NamespaceSave, Queryable } from '@punyts/statenet-pg';
+import type { NamespaceReader, NamespaceSave, Queryable } from '@punyts/statenet-pg';
 import { enqueueEmbedding } from '../embeddings/EmbeddingIndex.js';
 import { PART_SOURCE } from '../embeddings/partText.js';
 import { queueNamespaceRecordChanges, queueRecordChanges } from '../embeddings/records.js';
@@ -38,6 +38,8 @@ export interface WorkspaceSavesOptions {
     readonly embedParts?: boolean;
     /** Queues the embedding of every record field a model marks `embed: true` when it changes, in datasets and person state */
     readonly embedRecords?: boolean;
+    /** Where a part change reads the records it queues (`embedRecords`): the record */
+    readonly record?: NamespaceReader;
     /** Announces every change of a part to the other servers on the database, as this server (`listenToPartChanges`) */
     readonly announceAs?: string;
 }
@@ -61,7 +63,7 @@ export async function savePartRow(tx: Queryable, save: NamespaceSave, options: W
         if (options.announceAs !== undefined) await announcePart(tx, options.announceAs, save.workspaceId, was.kind, name);
         if (removed === undefined) return;
         if (options.embedParts === true) await enqueueEmbedding(tx, { workspaceId: save.workspaceId, sourceKind: PART_SOURCE, sourceId: `${was.kind}/${was.id}` });
-        if (options.embedRecords === true) await queueRecordChanges(tx, { workspaceId: save.workspaceId, kind: was.kind, id: was.id, before: removed.body });
+        if (options.embedRecords === true && options.record !== undefined) await queueRecordChanges(tx, options.record, { workspaceId: save.workspaceId, kind: was.kind, id: was.id, before: removed.body });
         return;
     }
     const body = definitionOf(header.kind, save.after);
@@ -76,11 +78,11 @@ export async function savePartRow(tx: Queryable, save: NamespaceSave, options: W
     );
     if (options.announceAs !== undefined) await announcePart(tx, options.announceAs, save.workspaceId, header.kind, name);
     if (options.embedParts === true) await enqueueEmbedding(tx, { workspaceId: save.workspaceId, sourceKind: PART_SOURCE, sourceId: `${header.kind}/${header.id}` });
-    if (options.embedRecords === true) await queueRecordChanges(tx, { workspaceId: save.workspaceId, kind: header.kind, id: header.id, ...(before !== undefined && { before }), after: body });
+    if (options.embedRecords === true && options.record !== undefined) await queueRecordChanges(tx, options.record, { workspaceId: save.workspaceId, kind: header.kind, id: header.id, ...(before !== undefined && { before }), after: body });
 }
 
 /**
- * What a workspace's `PgEpochStorage` runs in the transaction of every save (its `onSave`): the `part` read model, and
+ * What the record index (`PgRecordIndex`) runs in a workspace's transaction for every save: the `part` read model, and
  * with `embedRecords` the record fields the save changes
  */
 export function workspaceSaves(options: WorkspaceSavesOptions = {}): { readonly read: readonly string[]; readonly run: (tx: Queryable, save: NamespaceSave) => Promise<void> } {

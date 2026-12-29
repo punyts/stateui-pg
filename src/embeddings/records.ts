@@ -1,4 +1,4 @@
-import type { Queryable } from '@punyts/statenet-pg';
+import type { NamespaceReader, Queryable } from '@punyts/statenet-pg';
 import { enqueueEmbedding } from './EmbeddingIndex.js';
 import type { EmbeddingSource } from './EmbeddingIndex.js';
 
@@ -32,9 +32,6 @@ const DATASET_ADDRESS = /^[^/]+\/data\/([^/]+)$/;
 const TEST_RUN_ADDRESS = /^[^/]+\/instance\/[^/]+\.test$/;
 /** The address of a person's state of an app: `<person>/instance/<appId>` */
 const INSTANCE_ADDRESS = /^[^/]+\/instance\/[^/]+$/;
-/** Where a dataset's records are in its namespace (rows `data.records.<key>`), and where the key starts in a row's path */
-const RECORD_PARENT = 'data.records';
-const RECORD_KEY_AT = RECORD_PARENT.length + 2;
 const modelOf = (body: unknown): string | undefined => (isObject(body) && typeof body['model'] === 'string' ? body['model'] : undefined);
 const fieldOf = (record: Json | undefined, field: string): Json | undefined => (isObject(record) ? record[field] : undefined);
 
@@ -59,28 +56,52 @@ async function modelBody(tx: Queryable, workspaceId: string, name: string | unde
     return (await tx.query<{ body: unknown }>("SELECT body FROM part WHERE workspace_id = $1 AND kind = 'models' AND name = $2", [workspaceId, name])).rows[0]?.body;
 }
 
+/** The state of a namespace as the record holds it, `{}` when it has none */
+async function stateOf(record: NamespaceReader, address: string): Promise<Readonly<Record<string, unknown>>> {
+    const state = (await record.load(address))?.state;
+    return isObject(state) ? state : {};
+}
+
+/** The addresses of a workspace's namespaces the index lists that match a pattern (all workspaces the connection sees without one) */
+async function indexedAddresses(db: Queryable, pattern: RegExp, workspaceId?: string): Promise<Array<{ readonly address: string; readonly workspaceId: string }>> {
+    const rows = (await db.query<{ address: string; workspace_id: string }>(workspaceId === undefined ? 'SELECT address, workspace_id FROM namespace_head' : 'SELECT address, workspace_id FROM namespace_head WHERE workspace_id = $1', workspaceId === undefined ? [] : [workspaceId])).rows;
+    return rows.filter((row) => pattern.test(row.address)).map((row) => ({ address: row.address, workspaceId: row.workspace_id }));
+}
+
+/** The person bindings of a person's state: each binding's model and records */
+function bindingsOf(state: Readonly<Record<string, unknown>>): Array<{ readonly binding: string; readonly model: string; readonly records: Records }> {
+    const data = isObject(state['data']) ? state['data'] : {};
+    const models = isObject(state['models']) ? state['models'] : {};
+    return Object.entries(data).flatMap(([binding, records]) => {
+        const model = models[binding];
+        return typeof model === 'string' && isObject(records) ? [{ binding, model, records }] : [];
+    });
+}
+
 /**
  * Queues the record fields a part change touches, in its transaction: every record of a dataset that moved to another
  * model, and for a model whose embedded fields changed, those fields of every record of its datasets and person
- * bindings. A record edit is a save of the dataset's namespace, queued by `queueNamespaceRecordChanges`
+ * bindings, read from the record (the namespaces the index lists). A record edit is a save of the dataset's
+ * namespace, queued by `queueNamespaceRecordChanges`
  */
-export async function queueRecordChanges(tx: Queryable, change: { readonly workspaceId: string; readonly kind: string; readonly id: string; readonly before?: unknown; readonly after?: unknown }): Promise<void> {
+export async function queueRecordChanges(tx: Queryable, record: NamespaceReader, change: { readonly workspaceId: string; readonly kind: string; readonly id: string; readonly before?: unknown; readonly after?: unknown }): Promise<void> {
     const { workspaceId } = change;
     const queue = (sourceKind: string, sourceId: string, field: string): Promise<void> => enqueueEmbedding(tx, { workspaceId, sourceKind, sourceId, field });
+    /** Queues the fields of every record of the workspace's datasets of these names */
+    const queueDatasets = async (names: ReadonlySet<string>, fields: readonly string[]): Promise<void> => {
+        if (names.size === 0 || fields.length === 0) return;
+        for (const { address } of await indexedAddresses(tx, DATASET_ADDRESS, workspaceId)) {
+            if (!names.has(DATASET_ADDRESS.exec(address)?.[1] ?? '')) continue;
+            for (const key of Object.keys(recordsIn(await stateOf(record, address)))) for (const field of fields) await queue(RECORD_SOURCE, `${address}/${key}`, field);
+        }
+    };
     if (change.kind === 'data') {
         const [from, to] = [modelOf(change.before), modelOf(change.after)];
         if (from === to || change.after === undefined) return;
         // Another model: every field either model embeds, of every record in the dataset's namespace
         const fields = [...new Set([...embeddedFields(await modelBody(tx, workspaceId, from)), ...embeddedFields(await modelBody(tx, workspaceId, to))])];
-        const records = (
-            await tx.query<{ source: string }>(
-                `SELECT record.address || '/' || substr(record.path, $3) AS source FROM part dataset
-                   JOIN state_node record ON record.workspace_id = dataset.workspace_id AND split_part(record.address, '/', 2) = 'data' AND split_part(record.address, '/', 3) = dataset.name AND record.parent = $4
-                  WHERE dataset.workspace_id = $1 AND dataset.kind = 'data' AND dataset.id = $2`,
-                [workspaceId, change.id, RECORD_KEY_AT, RECORD_PARENT]
-            )
-        ).rows;
-        for (const { source } of records) for (const field of fields) await queue(RECORD_SOURCE, source, field);
+        const names = (await tx.query<{ name: string }>("SELECT name FROM part WHERE workspace_id = $1 AND kind = 'data' AND id = $2", [workspaceId, change.id])).rows.map((row) => row.name);
+        await queueDatasets(new Set(names), fields);
         return;
     }
     if (change.kind !== 'models') return;
@@ -88,37 +109,22 @@ export async function queueRecordChanges(tx: Queryable, change: { readonly works
     const after = new Set(embeddedFields(change.after));
     const fields = [...new Set([...before, ...after])].filter((field) => before.has(field) !== after.has(field));
     if (fields.length === 0) return;
-    const modelNames = (await tx.query<{ name: string }>("SELECT name FROM part WHERE workspace_id = $1 AND kind = 'models' AND id = $2", [workspaceId, change.id])).rows.map((row) => row.name);
-    if (modelNames.length === 0) return;
-    const datasetRecords = (
-        await tx.query<{ source: string }>(
-            `SELECT record.address || '/' || substr(record.path, $3) AS source FROM part dataset
-               JOIN state_node record ON record.workspace_id = dataset.workspace_id AND split_part(record.address, '/', 2) = 'data' AND split_part(record.address, '/', 3) = dataset.name AND record.parent = $4
-              WHERE dataset.workspace_id = $1 AND dataset.kind = 'data' AND dataset.body->>'model' = ANY($2::text[])`,
-            [workspaceId, modelNames, RECORD_KEY_AT, RECORD_PARENT]
-        )
-    ).rows;
-    for (const { source } of datasetRecords) for (const field of fields) await queue(RECORD_SOURCE, source, field);
+    const modelNames = new Set((await tx.query<{ name: string }>("SELECT name FROM part WHERE workspace_id = $1 AND kind = 'models' AND id = $2", [workspaceId, change.id])).rows.map((row) => row.name));
+    if (modelNames.size === 0) return;
+    const datasets = (await tx.query<{ name: string }>("SELECT name FROM part WHERE workspace_id = $1 AND kind = 'data' AND body->>'model' = ANY($2::text[])", [workspaceId, [...modelNames]])).rows.map((row) => row.name);
+    await queueDatasets(new Set(datasets), fields);
     // The records of every person binding of the model, in every person's state
-    const records = (
-        await tx.query<{ address: string; path: string }>(
-            `SELECT record.address, record.path FROM state_node binding
-               JOIN state_node record ON record.address = binding.address AND record.parent = binding.path
-               JOIN state_node models ON models.address = binding.address AND models.path = 'models' AND models.kind = 'value'
-              WHERE binding.workspace_id = $1 AND binding.kind = 'object' AND binding.parent = 'data' AND binding.address NOT LIKE '%.test' AND models.value->>substr(binding.path, 6) = ANY($2::text[])`,
-            [workspaceId, modelNames]
-        )
-    ).rows;
-    for (const row of records) {
-        const [, binding, key] = /^data\.([^.]+)\.(.+)$/s.exec(row.path) ?? [];
-        if (binding === undefined || key === undefined) continue;
-        for (const field of fields) await queue(PERSON_RECORD_SOURCE, `${row.address}/${binding}/${key}`, field);
+    for (const { address } of await indexedAddresses(tx, INSTANCE_ADDRESS, workspaceId)) {
+        if (TEST_RUN_ADDRESS.test(address)) continue;
+        for (const { binding, model, records } of bindingsOf(await stateOf(record, address))) {
+            if (!modelNames.has(model)) continue;
+            for (const key of Object.keys(records)) for (const field of fields) await queue(PERSON_RECORD_SOURCE, `${address}/${binding}/${key}`, field);
+        }
     }
 }
 
 /**
- * Queues the record fields that a save of a namespace changes, in its transaction (`PgEpochStorage`'s `onSave`,
- * reading `data` and `models`): for a dataset's namespace, the fields its model embeds of the records that
+ * Queues the record fields that a save of a namespace changes, in its transaction (the record index's read models): for a dataset's namespace, the fields its model embeds of the records that
  * differ; for a person's state, the same for each person binding, before or after
  */
 export const queueNamespaceRecordChanges = {
@@ -155,55 +161,53 @@ function segments(sourceId: string, count: number): string[] | undefined {
     return [...parts.slice(0, count - 1), parts.slice(count - 1).join('/')];
 }
 
-/** The text of a dataset record's field while its model still embeds the field */
-export const recordSource: EmbeddingSource = async (tx, job) => {
-    // `<owner>/data/<dataset>`, the dataset's namespace, then the record's key
-    const [owner, branch, dataset, key] = segments(job.sourceId, 4) ?? [];
-    if (owner === undefined || branch !== 'data' || dataset === undefined || key === undefined) return undefined;
-    if (!embeddedFields(await modelBody(tx, job.workspaceId, await datasetModel(tx, job.workspaceId, dataset))).includes(job.field)) return undefined;
-    const record = (await tx.query<{ value: Json }>("SELECT value FROM state_node WHERE address = $1 AND path = $2 AND kind = 'value'", [`${owner}/data/${dataset}`, `${RECORD_PARENT}.${key}`])).rows[0]?.value;
-    const value = fieldOf(record, job.field);
-    return typeof value === 'string' ? { text: value } : undefined;
-};
-
-/** The text of a person record's field while its model still embeds the field, as the person's own */
-export const personRecordSource: EmbeddingSource = async (tx, job) => {
-    // `<person>/instance/<appId>`, the person's state of the app, then the binding and the record's key
-    const [owner, branch, appId, binding, key] = segments(job.sourceId, 5) ?? [];
-    if (owner === undefined || appId === undefined || branch !== 'instance' || binding === undefined || key === undefined) return undefined;
-    const address = `${owner}/${branch}/${appId}`;
-    const model = (await tx.query<{ value: Record<string, unknown> | null }>("SELECT value FROM state_node WHERE address = $1 AND path = 'models' AND kind = 'value'", [address])).rows[0]?.value?.[binding];
-    if (typeof model !== 'string' || !embeddedFields(await modelBody(tx, job.workspaceId, model)).includes(job.field)) return undefined;
-    const record = (await tx.query<{ value: Json }>("SELECT value FROM state_node WHERE address = $1 AND path = $2 AND kind = 'value'", [address, `data.${binding}.${key}`])).rows[0]?.value;
-    const value = fieldOf(record, job.field);
-    return typeof value === 'string' ? { text: value, owner } : undefined;
-};
+/** What the embedding worker reads record fields with: the text of a dataset record's or a person record's field, from the record */
+export function recordSources(record: NamespaceReader): { readonly [RECORD_SOURCE]: EmbeddingSource; readonly [PERSON_RECORD_SOURCE]: EmbeddingSource } {
+    return {
+        /** The text of a dataset record's field while its model still embeds the field */
+        [RECORD_SOURCE]: async (tx, job) => {
+            // `<owner>/data/<dataset>`, the dataset's namespace, then the record's key
+            const [owner, branch, dataset, key] = segments(job.sourceId, 4) ?? [];
+            if (owner === undefined || branch !== 'data' || dataset === undefined || key === undefined) return undefined;
+            if (!embeddedFields(await modelBody(tx, job.workspaceId, await datasetModel(tx, job.workspaceId, dataset))).includes(job.field)) return undefined;
+            const value = fieldOf(recordsIn(await stateOf(record, `${owner}/data/${dataset}`))[key], job.field);
+            return typeof value === 'string' ? { text: value } : undefined;
+        },
+        /** The text of a person record's field while its model still embeds the field, as the person's own */
+        [PERSON_RECORD_SOURCE]: async (tx, job) => {
+            // `<person>/instance/<appId>`, the person's state of the app, then the binding and the record's key
+            const [owner, branch, appId, binding, key] = segments(job.sourceId, 5) ?? [];
+            if (owner === undefined || appId === undefined || branch !== 'instance' || binding === undefined || key === undefined) return undefined;
+            const found = bindingsOf(await stateOf(record, `${owner}/${branch}/${appId}`)).find((entry) => entry.binding === binding);
+            if (found === undefined || !embeddedFields(await modelBody(tx, job.workspaceId, found.model)).includes(job.field)) return undefined;
+            const value = fieldOf(found.records[key], job.field);
+            return typeof value === 'string' ? { text: value, owner } : undefined;
+        }
+    };
+}
 
 /**
  * Queues every embedded field of every record, in datasets and person bindings, of every workspace the connection
- * sees: for `reindex`, run as the database's owner, which sees past row-level security
+ * sees, reading the namespaces the index lists from the record: for `reindex`, run as the database's owner, which
+ * sees past row-level security
  */
-export async function queueAllRecords(db: Queryable): Promise<void> {
-    const embedded = "(field.value->>'embed') = 'true' AND field.value->>'type' = 'string'";
-    await db.query(
-        `INSERT INTO embedding_job (workspace_id, source_kind, source_id, field)
-         SELECT dataset.workspace_id, $1, record.address || '/' || substr(record.path, $2), field.key
-           FROM part dataset
-           JOIN part model ON model.workspace_id = dataset.workspace_id AND model.kind = 'models' AND model.name = dataset.body->>'model'
-           JOIN state_node record ON record.workspace_id = dataset.workspace_id AND split_part(record.address, '/', 2) = 'data' AND split_part(record.address, '/', 3) = dataset.name AND record.parent = $3
-          CROSS JOIN LATERAL json_each(CASE WHEN json_typeof(model.body->'fields') = 'object' THEN model.body->'fields' ELSE '{}'::json END) field
-          WHERE dataset.kind = 'data' AND ${embedded}`,
-        [RECORD_SOURCE, RECORD_KEY_AT, RECORD_PARENT]
-    );
-    await db.query(
-        `INSERT INTO embedding_job (workspace_id, source_kind, source_id, field)
-         SELECT binding.workspace_id, $1, binding.address || '/' || substr(binding.path, 6) || '/' || substr(record.path, length(binding.path) + 2), field.key
-           FROM state_node binding
-           JOIN state_node record ON record.address = binding.address AND record.parent = binding.path
-           JOIN state_node models ON models.address = binding.address AND models.path = 'models' AND models.kind = 'value'
-           JOIN part model ON model.workspace_id = binding.workspace_id AND model.kind = 'models' AND model.name = models.value->>substr(binding.path, 6)
-          CROSS JOIN LATERAL json_each(CASE WHEN json_typeof(model.body->'fields') = 'object' THEN model.body->'fields' ELSE '{}'::json END) field
-          WHERE binding.kind = 'object' AND binding.parent = 'data' AND binding.address NOT LIKE '%.test' AND ${embedded}`,
-        [PERSON_RECORD_SOURCE]
-    );
+export async function queueAllRecords(db: Queryable, record: NamespaceReader): Promise<void> {
+    const fieldsOf = new Map<string, Promise<string[]>>();
+    const embedded = (workspaceId: string, model: string | undefined): Promise<string[]> => {
+        const key = `${workspaceId}/${model ?? ''}`;
+        let fields = fieldsOf.get(key);
+        if (fields === undefined) fieldsOf.set(key, (fields = modelBody(db, workspaceId, model).then(embeddedFields)));
+        return fields;
+    };
+    for (const { address, workspaceId } of await indexedAddresses(db, DATASET_ADDRESS)) {
+        const fields = await embedded(workspaceId, await datasetModel(db, workspaceId, DATASET_ADDRESS.exec(address)?.[1] ?? ''));
+        for (const key of Object.keys(recordsIn(await stateOf(record, address)))) for (const field of fields) await enqueueEmbedding(db, { workspaceId, sourceKind: RECORD_SOURCE, sourceId: `${address}/${key}`, field });
+    }
+    for (const { address, workspaceId } of await indexedAddresses(db, INSTANCE_ADDRESS)) {
+        if (TEST_RUN_ADDRESS.test(address)) continue;
+        for (const { binding, model, records } of bindingsOf(await stateOf(record, address))) {
+            const fields = await embedded(workspaceId, model);
+            for (const key of Object.keys(records)) for (const field of fields) await enqueueEmbedding(db, { workspaceId, sourceKind: PERSON_RECORD_SOURCE, sourceId: `${address}/${binding}/${key}`, field });
+        }
+    }
 }

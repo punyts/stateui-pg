@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createStatenetParts } from '@punyts/statenet/stateui';
 import type { StatenetParts } from '@punyts/statenet/stateui';
-import { PgEpochStorage, STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { STATENET_PG_MIGRATIONS } from '@punyts/statenet-pg';
+import { testRecord } from '@punyts/statenet-pg/testing';
 import { STATEUI_PG_MIGRATIONS } from '../migrations.js';
 import { createTestDatabase } from '@punyts/statenet-pg/testing';
 import type { TestDatabase } from '@punyts/statenet-pg/testing';
@@ -20,7 +21,7 @@ const opened: StatenetParts[] = [];
 
 /** A workspace's parts, their rows and embeddings queued with each save */
 const workspace = (id: string): StatenetParts['parts'] => {
-    const made = createStatenetParts({ ownerId: id, storage: new PgEpochStorage(test.db, () => id, 1000, workspaceSaves({ embedParts: true })) });
+    const made = createStatenetParts({ ownerId: id, storage: testRecord(test.db, () => id, workspaceSaves({ embedParts: true })) });
     opened.push(made);
     return made.parts;
 };
