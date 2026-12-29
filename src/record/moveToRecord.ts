@@ -25,8 +25,12 @@ export async function moveStateUiToRecord(db: Database, objects: ObjectStore): P
     for (const workspaceId of workspaceIds) {
         await db.transaction(
             async (tx) => {
-                const kept = (await tx.query<{ kind: string; id: string; version: string; body: unknown }>('SELECT kind, id::text, version, body FROM part_release WHERE workspace_id = $1 AND body IS NOT NULL', [workspaceId])).rows;
-                for (const row of kept) await keepRecordJson(objects, releaseKey(workspaceId, row.kind, row.id, row.version), row.body);
+                // the releases are named first and each body read alone: a workspace's bodies together outgrow the database's memory
+                const kept = (await tx.query<{ kind: string; id: string; version: string }>('SELECT kind, id::text, version FROM part_release WHERE workspace_id = $1 AND body IS NOT NULL', [workspaceId])).rows;
+                for (const row of kept) {
+                    const body = (await tx.query<{ body: unknown }>('SELECT body FROM part_release WHERE workspace_id = $1 AND kind = $2 AND id = $3 AND version = $4', [workspaceId, row.kind, row.id, row.version])).rows[0]?.body;
+                    await keepRecordJson(objects, releaseKey(workspaceId, row.kind, row.id, row.version), body);
+                }
                 releases += kept.length;
                 const rows = (
                     await tx.query<{ part_id: string; bound_rights: 'write' | 'request' | 'read'; request_days: number; updated_at: Date; updated_by: string | null }>(
