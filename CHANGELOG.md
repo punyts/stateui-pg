@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Prompt parts are read like the other parts.** The part read model lists `prompts`. Covered by the part tests.
 - **Released bodies and dataset settings are in the record.** `PgReleasedBodies(db, objects)` keeps every body at
   `<workspace>/releases/<kind>/<id>/<version>.json` and only the newest per part in `part_release` (migration 0007);
   `PgDatasetSettings(db, objects)` keeps a workspace's settings at `<workspace>/settings/datasets.json`.
